@@ -8,23 +8,23 @@
     "build": "node scripts/next-env.mjs build",
     "start": "node scripts/next-env.mjs start",
     "typecheck": "tsc --noEmit",
-    "test": "../../packages/shared/node_modules/.bin/vitest run --config ../../packages/shared/vitest.config.ts"
+    "test": "../../packages/shared/node_modules/.bin/vitest run"
   },
   "dependencies": {
     "@sentinel/database": "workspace:*",
     "@sentinel/shared": "workspace:*",
-    "bullmq": "^5.34.0",
-    "ioredis": "^5.4.2",
-    "next": "^15.1.0",
-    "next-auth": "^4.24.11",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "bullmq": "^5.81.6",
+    "ioredis": "^5.11.1",
+    "next": "^15.5.31",
+    "next-auth": "^4.24.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "recharts": "3.10.1",
-    "zod": "^3.24.1"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@types/react": "^19.0.1",
-    "@types/react-dom": "^19.0.2",
-    "typescript": "^5.7.2"
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
   }
 }

@@ -1,4 +1,4 @@
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /app
 
@@ -23,15 +23,16 @@ ENV DISCORD_CLIENT_ID=$DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET=$DISCORD_CLIENT_S
 ENV DATABASE_URL=$DATABASE_URL
 RUN pnpm db:generate && pnpm run build:ci
 
-FROM node:20-alpine AS runtime
+FROM node:22-alpine AS runtime
 RUN addgroup -S sentinel && adduser -S sentinel -G sentinel
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/dashboard/.next ./apps/dashboard/.next
 COPY --from=build /app/apps/dashboard/package.json ./apps/dashboard/package.json
+COPY --from=build /app/apps/dashboard/node_modules ./apps/dashboard/node_modules
 COPY --from=build /app/packages ./packages
 USER sentinel
 WORKDIR /app/apps/dashboard
 EXPOSE 3000
-CMD ["node", "../../node_modules/next/dist/bin/next", "start", "-p", "3000"]
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]

@@ -27,21 +27,21 @@
     "verify:discord": "tsx tools/discord-smoke.ts"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.12",
-    "@types/node": "^22.10.2",
-    "@types/pg": "^8.11.10",
-    "better-sqlite3": "^11.7.0",
-    "concurrently": "^9.1.0",
-    "eslint": "^9.17.0",
-    "ioredis": "^5.4.2",
-    "pg": "^8.13.1",
-    "prettier": "^3.4.2",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "typescript-eslint": "^8.18.0"
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "better-sqlite3": "^11.10.0",
+    "concurrently": "^9.2.5",
+    "eslint": "^9.39.5",
+    "ioredis": "^5.11.1",
+    "pg": "^8.23.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
   },
   "engines": {
-    "node": ">=20 <23"
+    "node": ">=22.13 <23"
   },
   "packageManager": "pnpm@9.15.0"
 }

@@ -20,15 +20,15 @@
   "dependencies": {
     "@sentinel/database": "workspace:*",
     "@sentinel/shared": "workspace:*",
-    "bullmq": "^5.34.0",
-    "discord.js": "^14.16.3",
-    "ioredis": "^5.4.2",
-    "pino": "^9.6.0",
-    "zod": "^3.24.1"
+    "bullmq": "^5.81.6",
+    "discord.js": "^14.28.1",
+    "ioredis": "^5.11.1",
+    "pino": "^9.14.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
-    "@vitest/coverage-v8": "^2.1.8"
+    "@vitest/coverage-v8": "^2.1.9",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
   }
 }

@@ -45,7 +45,7 @@ services:
     working_dir: /app/packages/database
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-mrx}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel}
-    command: ["sh", "-c", "node ../../node_modules/prisma/build/index.js migrate deploy"]
+    command: ["sh", "-c", "node node_modules/prisma/build/index.js migrate deploy"]
     depends_on:
       postgres: { condition: service_healthy }
     networks: [sentinel]
@@ -59,6 +59,7 @@ services:
       BOT_OWNER_ID: ${BOT_OWNER_ID:-}
       DATABASE_URL: postgresql://${POSTGRES_USER:-mrx}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel}
       REDIS_URL: redis://redis:6379
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL required}
       LAVALINK_HOST: lavalink
       LAVALINK_PORT: "2333"
       LAVALINK_PASSWORD: ${LAVALINK_PASSWORD:?Set LAVALINK_PASSWORD}
@@ -75,6 +76,7 @@ services:
     command: ["node", "dist/worker.js"]
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN:?DISCORD_TOKEN required}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?DISCORD_CLIENT_ID requis}
       DATABASE_URL: postgresql://${POSTGRES_USER:-mrx}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel}
       REDIS_URL: redis://redis:6379
     depends_on:
@@ -95,6 +97,7 @@ services:
       NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL required}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?DISCORD_CLIENT_ID requis}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?DISCORD_CLIENT_SECRET required}
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?DISCORD_TOKEN required}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

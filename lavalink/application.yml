@@ -2,11 +2,26 @@ server:
   port: 2333
   address: 0.0.0.0
 
+# YouTube passe par le plugin officiel : la source intégrée à Lavalink est abandonnée.
+# https://github.com/lavalink-devs/youtube-source
+plugins:
+  youtube:
+    enabled: true
+    allowSearch: true
+    clients:
+      - MUSIC
+      - ANDROID_VR
+      - WEB
+      - WEBEMBEDDED
+
 lavalink:
+  plugins:
+    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
+      snapshot: false
   server:
     password: "${LAVALINK_SERVER_PASSWORD}"
     sources:
-      youtube: true
+      youtube: false
       bandcamp: true
       soundcloud: true
       twitch: true

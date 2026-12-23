@@ -23,13 +23,13 @@
     "test:integration": "vitest run src/integration.test.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.1.0",
+    "@prisma/client": "^6.19.3",
     "@sentinel/shared": "workspace:*"
   },
   "devDependencies": {
-    "dotenv-cli": "^11.0.0",
-    "prisma": "^6.1.0",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "dotenv-cli": "^11.1.0",
+    "prisma": "^6.19.3",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
   }
 }

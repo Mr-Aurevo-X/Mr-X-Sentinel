@@ -1,4 +1,4 @@
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /app
 
@@ -15,7 +15,7 @@ FROM deps AS build
 COPY . .
 RUN pnpm db:generate && pnpm run build:ci
 
-FROM node:20-alpine AS runtime
+FROM node:22-alpine AS runtime
 RUN addgroup -S sentinel && adduser -S sentinel -G sentinel
 WORKDIR /app
 ENV NODE_ENV=production
@@ -24,6 +24,7 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY --from=build /app/apps/bot/dist ./apps/bot/dist
 COPY --from=build /app/apps/bot/package.json ./apps/bot/package.json
+COPY --from=build /app/apps/bot/node_modules ./apps/bot/node_modules
 COPY --from=build /app/packages ./packages
 USER sentinel
 WORKDIR /app/apps/bot
