@@ -1,6 +1,6 @@
 {
   "name": "@sentinel/core",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -15,7 +15,8 @@
   "scripts": {
     "build": "tsc && node scripts/copy-presets.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --exclude \"src/**/*.integration.test.ts\"",
+    "test:integration": "vitest run .integration.test"
   },
   "dependencies": {
     "@sentinel/database": "workspace:*",

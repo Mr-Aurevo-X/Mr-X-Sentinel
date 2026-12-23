@@ -1,6 +1,8 @@
 import { prisma } from "@sentinel/database";
 import type { Client, TextChannel } from "discord.js";
 import { COLORS } from "@sentinel/shared";
+import { logger } from "../../logger.js";
+import { fetchChannelIfAny } from "../../services/discordErrors.js";
 
 export class PollService {
   async create(
@@ -48,20 +50,25 @@ export class PollService {
 
   async tick(client: Client): Promise<void> {
     const due = await prisma.poll.findMany({
-      where: { ended: false, endsAt: { not: null, lte: new Date() } },
+      // Each shard only sees its own servers.
+      where: {
+        ended: false,
+        endsAt: { not: null, lte: new Date() },
+        guildId: { in: [...client.guilds.cache.keys()] },
+      },
       take: 10,
     });
     for (const poll of due) {
-      await this.close(client, poll.id);
+      await this.close(client, poll.id).catch((err) => logger.warn({ err, pollId: poll.id }, "poll not closed, retrying"));
     }
   }
 
   async close(client: Client, pollId: string): Promise<void> {
     const poll = await prisma.poll.findUnique({ where: { id: pollId } });
     if (!poll || poll.ended) return;
+    const channel = await fetchChannelIfAny(client, poll.channelId);
     await prisma.poll.update({ where: { id: poll.id }, data: { ended: true } });
 
-    const channel = await client.channels.fetch(poll.channelId).catch(() => null);
     if (!channel?.isTextBased() || !("messages" in channel)) return;
     const message = await channel.messages.fetch(poll.messageId).catch(() => null);
     if (!message) return;

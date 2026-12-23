@@ -55,11 +55,15 @@ export async function updateGuildConfig(
   guildId: string,
   patch: Partial<GuildConfig>,
 ): Promise<GuildConfig> {
-  const current = await loadGuildConfigUncached(guildId);
-  const merged = parseGuildConfig({ ...current, ...patch });
-  await prisma.guild.update({
-    where: { id: guildId },
-    data: { config: merged as object },
+  await getOrCreateGuild(guildId);
+  // Every setting lives in one JSON column: without the lock, two writes at once would each put back
+  // the other's old value (a member playing the counting game could undo /security arm).
+  const merged = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "Guild" WHERE id = ${guildId} FOR UPDATE`;
+    const row = await tx.guild.findUniqueOrThrow({ where: { id: guildId }, select: { config: true } });
+    const next = parseGuildConfig({ ...parseGuildConfig(row.config), ...patch });
+    await tx.guild.update({ where: { id: guildId }, data: { config: next as object } });
+    return next;
   });
   guildConfigCache.set(guildId, merged);
   await notifyGuildConfigChanged(guildId);

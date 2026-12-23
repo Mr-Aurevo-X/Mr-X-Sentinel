@@ -37,6 +37,8 @@ export const DANGEROUS_PERM_BITS = [
   P.ManageRoles,
   P.ManageChannels,
   P.BanMembers,
+  P.KickMembers,
+  P.ModerateMembers,
   P.ManageWebhooks,
   P.ManageMessages,
 ] as const;

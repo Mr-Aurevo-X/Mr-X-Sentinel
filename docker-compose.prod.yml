@@ -64,6 +64,11 @@ services:
       LAVALINK_PORT: "2333"
       LAVALINK_PASSWORD: ${LAVALINK_PASSWORD:?Set LAVALINK_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Optional: left out of the container when .env does not set them.
+      SHARD_COUNT:
+      BRAND_BANNER_URL:
+      REFERENCE_ROLE_ID:
+      BOT_ROLE_ID:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

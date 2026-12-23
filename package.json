@@ -1,6 +1,6 @@
 {
   "name": "mr-x-sentinel",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "Apache-2.0",
   "private": true,
   "description": "Mr-X Sentinel — plateforme Discord unifiée (sécurité, mod, logs, économie, XP, tickets, musique)",
@@ -23,7 +23,7 @@
     "verify:smoke": "tsx tools/verify-smoke.ts",
     "migrate:legacy": "tsx tools/migrate-legacy-sqlite.ts",
     "migrate:ult": "tsx tools/migrate-ult-postgres.ts",
-    "test:integration": "pnpm --filter @sentinel/database test:integration",
+    "test:integration": "pnpm --filter @sentinel/database test:integration && pnpm --filter @sentinel/core test:integration",
     "verify:discord": "tsx tools/discord-smoke.ts"
   },
   "devDependencies": {

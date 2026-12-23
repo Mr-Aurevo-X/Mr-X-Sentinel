@@ -17,7 +17,7 @@ export function buildBlackjackRows(sessionId: string): ActionRowBuilder<ButtonBu
       new ButtonBuilder()
         .setCustomId(customId("bj", "double", sessionId))
         .setLabel("Double")
-        .setEmoji("✖️2")
+        .setEmoji("✖️")
         .setStyle(ButtonStyle.Success),
     ),
   ];

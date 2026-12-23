@@ -33,13 +33,15 @@ import {
   doubleSession,
   getBlackjackSession,
   hitSession,
+  lockBlackjackSession,
   sessionDealerTotal,
   sessionPlayerTotal,
   standSession,
   startBlackjackSession,
+  unlockBlackjackSession,
 } from "../services/BlackjackSession.js";
 import { ackComponent, editComponent } from "../commands/ack.js";
-import type { ComponentHandler } from "./types.js";
+import type { ComponentCtx, ComponentHandler } from "./types.js";
 
 const PER_PAGE = 10;
 const MINIJEU_BET = 50;
@@ -165,7 +167,7 @@ export const handleFunComponent: ComponentHandler = async ({ interaction, client
       return;
     }
     const r = run();
-    const bal = await funService.applyBet(guild.id, interaction.user.id, r.payout, client, "casino");
+    const bal = await funService.applyBet(guild.id, interaction.user.id, r.payout, client, "casino", bet);
     await interaction.editReply({ embeds: [buildFunResultEmbed("Casino", r.text, r.payout, bal, r.win)] });
   };
 
@@ -207,7 +209,7 @@ export const handleFunComponent: ComponentHandler = async ({ interaction, client
     await interaction.editReply({ embeds: [buildSlotsSpinEmbed(["?", "?", "?"])] });
     await new Promise((r) => setTimeout(r, 600));
     const r = funService.slots(bet);
-    const bal = await funService.applyBet(guild.id, interaction.user.id, r.payout, client, "slots");
+    const bal = await funService.applyBet(guild.id, interaction.user.id, r.payout, client, "slots", bet);
     await interaction.editReply({
       embeds: [buildFunResultEmbed("Slots", r.symbols.join(" │ "), r.payout, bal, r.payout > 0)],
     });
@@ -232,7 +234,7 @@ export const handleMinijeuComponent: ComponentHandler = async ({ interaction, cl
       (player === "feuille" && bot === "pierre") ||
       (player === "ciseaux" && bot === "feuille");
     const payout = win ? MINIJEU_BET : -MINIJEU_BET;
-    const bal = await funService.applyBet(guild.id, interaction.user.id, payout, client, "rps");
+    const bal = await funService.applyBet(guild.id, interaction.user.id, payout, client, "rps", MINIJEU_BET);
     await interaction.editReply({
       embeds: [buildFunResultEmbed("RPS", `Toi : **${player}** · Bot : **${bot}**`, payout, bal, win)],
     });
@@ -242,7 +244,7 @@ export const handleMinijeuComponent: ComponentHandler = async ({ interaction, cl
     const roll = Math.floor(Math.random() * 6) + 1;
     const win = roll >= 4;
     const payout = win ? MINIJEU_BET : -MINIJEU_BET;
-    const bal = await funService.applyBet(guild.id, interaction.user.id, payout, client, "dice");
+    const bal = await funService.applyBet(guild.id, interaction.user.id, payout, client, "dice", MINIJEU_BET);
     await interaction.editReply({
       embeds: [buildFunResultEmbed("🎲 Dé", `Résultat : **${roll}**`, payout, bal, win)],
     });
@@ -252,43 +254,57 @@ export const handleMinijeuComponent: ComponentHandler = async ({ interaction, cl
     const n = Math.floor(Math.random() * 10) + 1;
     const win = n >= 7;
     const payout = win ? MINIJEU_BET * 2 : -MINIJEU_BET;
-    const bal = await funService.applyBet(guild.id, interaction.user.id, payout, client, "guess");
+    const bal = await funService.applyBet(guild.id, interaction.user.id, payout, client, "guess", MINIJEU_BET);
     await interaction.editReply({
       embeds: [buildFunResultEmbed("🔢 Devine", `Le nombre était **${n}**`, payout, bal, win)],
     });
   }
 };
 
-export const handleBlackjackComponent: ComponentHandler = async ({ interaction, client, guild, parsed }) => {
-  if (!parsed.extra) return;
-  await ackComponent(interaction, "update");
-  const session = await getBlackjackSession(parsed.extra);
+export const handleBlackjackComponent: ComponentHandler = async (ctx) => {
+  const id = ctx.parsed.extra;
+  if (!id) return;
+  await ackComponent(ctx.interaction, "update");
+  // A second click sent together with the first must neither be paid again nor draw another card.
+  if (!(await lockBlackjackSession(id))) return;
+  let over = false;
+  try {
+    over = await playBlackjack(ctx, id);
+  } finally {
+    // Once the hand is over the lock is left to expire: late clicks must not replace the result.
+    if (!over) await unlockBlackjackSession(id);
+  }
+};
+
+/** True when the hand is over. */
+async function playBlackjack({ interaction, client, guild, parsed }: ComponentCtx, id: string): Promise<boolean> {
+  const session = await getBlackjackSession(id);
   if (!session || session.userId !== interaction.user.id) {
     await interaction.editReply({ embeds: [errorEmbed("Session expirée")], components: [] });
-    return;
+    return false;
   }
   if (parsed.action === "hit") {
     const s = await hitSession(session);
     if (s.finished) {
-      const bal = await funService.applyBet(guild.id, s.userId, 0, client, "blackjack");
+      const bal = await funService.applyBet(guild.id, s.userId, 0, client, "blackjack", 0);
       await deleteBlackjackSession(s.id);
       await interaction.editReply({
         embeds: [buildFunResultEmbed("Blackjack", "Bust !", -s.bet, bal, false)],
         components: [],
       });
-      return;
+      return true;
     }
     await interaction.editReply({
       embeds: [buildBlackjackEmbed(s.player, sessionPlayerTotal(s), s.dealer[0]!, s.bet)],
       components: buildBlackjackRows(s.id),
     });
-    return;
+    return false;
   }
   if (parsed.action === "double") {
     const s = await doubleSession(session);
     const { session: fin, payout, win, push } = await standSession(s);
     const settlement = blackjackSettlement(s.bet, win && !push, push);
-    const bal = await funService.applyBet(guild.id, s.userId, settlement, client, "blackjack");
+    const bal = await funService.applyBet(guild.id, s.userId, settlement, client, "blackjack", 0);
     await deleteBlackjackSession(s.id);
     await interaction.editReply({
       embeds: [
@@ -302,12 +318,12 @@ export const handleBlackjackComponent: ComponentHandler = async ({ interaction, 
       ],
       components: [],
     });
-    return;
+    return true;
   }
   if (parsed.action === "stand") {
     const { session: s, payout, win, push } = await standSession(session);
     const settlement = blackjackSettlement(s.bet, win && !push, push);
-    const bal = await funService.applyBet(guild.id, s.userId, settlement, client, "blackjack");
+    const bal = await funService.applyBet(guild.id, s.userId, settlement, client, "blackjack", 0);
     await deleteBlackjackSession(s.id);
     await interaction.editReply({
       embeds: [
@@ -321,5 +337,7 @@ export const handleBlackjackComponent: ComponentHandler = async ({ interaction, 
       ],
       components: [],
     });
+    return true;
   }
-};
+  return false;
+}

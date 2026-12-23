@@ -30,8 +30,7 @@ export async function handleMusic(
     return { embeds: [successEmbed("Musique", "Reprise.")] };
   }
   if (sub === "skip") {
-    if (!player) throw new Error("Aucune lecture.");
-    await player.skip();
+    musicManager.skip(guildId);
     return { embeds: [successEmbed("Musique", "Piste suivante.")] };
   }
   if (sub === "stop") {
@@ -76,6 +75,7 @@ export async function handleMusic(
   if (sub === "247") {
     const enabled = interaction.options.getBoolean("enabled", true);
     musicManager.set247(guildId, enabled);
+    musicManager.leaveIfIdle(guildId);
     return {
       embeds: [
         successEmbed(

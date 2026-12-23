@@ -12,7 +12,7 @@ vi.mock("@sentinel/database", () => ({
   prisma: {
     userWallet: {
       upsert: mockUpsert,
-      update: mockUpdate,
+      updateManyAndReturn: mockUpdate,
     },
   },
 }));
@@ -50,7 +50,7 @@ describe("EconomyService", () => {
       lastCrime: null,
     });
     mockUpdate.mockImplementation(({ data }) =>
-      Promise.resolve({
+      Promise.resolve([{
         guildId,
         userId,
         cash: typeof data.cash === "object" && data.cash?.increment ? 500 + data.cash.increment : 500,
@@ -60,7 +60,7 @@ describe("EconomyService", () => {
         lastMonthly: data.lastMonthly ?? null,
         lastWork: data.lastWork ?? null,
         lastCrime: data.lastCrime ?? null,
-      }),
+      }]),
     );
   });
 

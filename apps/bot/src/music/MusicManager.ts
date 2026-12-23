@@ -1,4 +1,4 @@
-import { Kazagumo, KazagumoPlayer } from "kazagumo";
+import { Kazagumo, type KazagumoPlayer, type KazagumoTrack } from "kazagumo";
 import { Connectors, type NodeOption } from "shoukaku";
 import type { VoiceBasedChannel } from "discord.js";
 import {
@@ -26,6 +26,7 @@ export class MusicManager {
   private stay247 = new Map<string, boolean>();
   private loopMode = new Map<string, LoopMode>();
   private nodeDown = false;
+  private turns = new Map<string, Promise<unknown>>();
 
   /** Call before client.login(): Shoukaku registers its nodes on the clientReady event. */
   init(client: DjsClient): void {
@@ -62,7 +63,11 @@ export class MusicManager {
       logger.info({ node: name }, "Lavalink connecté");
       if (!resumed && !resumedByLibrary) this.dropPlayers();
     });
-    // Kazagumo advances the queue and applies the loop mode itself.
+    // Kazagumo advances the queue and applies the loop mode itself. Back to the chosen mode after a skip.
+    this.kazagumo.on("playerEnd", (player) => {
+      const loop = KAZAGUMO_LOOP[this.getLoop(player.guildId)];
+      if (player.loop !== loop) player.setLoop(loop);
+    });
     this.kazagumo.on("playerEmpty", (player) => {
       if (this.get247(player.guildId)) return;
       runSafely("music leave", () => player.destroy());
@@ -99,6 +104,21 @@ export class MusicManager {
 
   get247(guildId: string): boolean {
     return this.stay247.get(guildId) ?? false;
+  }
+
+  /** With 24/7 off, the bot only leaves at the end of a track: too late when nothing is playing. */
+  leaveIfIdle(guildId: string): void {
+    const player = this.getPlayer(guildId);
+    if (!player || this.get247(guildId) || player.queue.current || player.queue.length > 0) return;
+    runSafely("music leave", () => player.destroy());
+  }
+
+  skip(guildId: string): void {
+    const player = this.getPlayer(guildId);
+    if (!player) throw new Error("Aucune lecture.");
+    // On repeat, Kazagumo would start the same track again.
+    if (player.queue.current && player.loop === "track") player.setLoop("none");
+    player.skip();
   }
 
   setLoop(guildId: string, mode: LoopMode): void {
@@ -177,7 +197,32 @@ export class MusicManager {
     const result = await this.kazagumo.search(query, { requester: { id: requesterId } });
     const track = result.tracks[0];
     if (!track) throw new Error("Aucune piste trouvée.");
+    await this.inTurn(guildId, () => this.enqueue(voiceChannel, track, textChannelId));
 
+    await logService.log(client, guildId, "music", {
+      title: "Lecture",
+      description: `**${track.title}** — <@${requesterId}>`,
+      actorId: requesterId,
+    });
+
+    const embed = new EmbedBuilder()
+      .setColor(BRAND_COLOR)
+      .setTitle("En lecture")
+      .setDescription(`[${track.title}](${track.uri})`)
+      .setFooter({ text: `Demandé par ${requesterId}` });
+
+    return { embed };
+  }
+
+  /** One at a time per server: two first tracks asked for together would both try to join voice. */
+  private inTurn(guildId: string, task: () => Promise<void>): Promise<void> {
+    const turn = (this.turns.get(guildId) ?? Promise.resolve()).then(task, task);
+    this.turns.set(guildId, turn);
+    return turn;
+  }
+
+  private async enqueue(voiceChannel: VoiceBasedChannel, track: KazagumoTrack, textChannelId: string): Promise<void> {
+    const guildId = voiceChannel.guild.id;
     let player = this.getPlayer(guildId);
     if (player && !voiceChannel.guild.members.me?.voice.channelId) {
       // Someone disconnected the bot from voice: the player is still there but heard by nobody.
@@ -186,7 +231,7 @@ export class MusicManager {
     }
     const isNew = !player;
     if (!player) {
-      player = await this.kazagumo.createPlayer({
+      player = await this.kazagumo!.createPlayer({
         guildId,
         shardId: voiceChannel.guild.shardId,
         voiceId: voiceChannel.id,
@@ -208,20 +253,6 @@ export class MusicManager {
         throw err;
       }
     }
-
-    await logService.log(client, guildId, "music", {
-      title: "Lecture",
-      description: `**${track.title}** — <@${requesterId}>`,
-      actorId: requesterId,
-    });
-
-    const embed = new EmbedBuilder()
-      .setColor(BRAND_COLOR)
-      .setTitle("En lecture")
-      .setDescription(`[${track.title}](${track.uri})`)
-      .setFooter({ text: `Demandé par ${requesterId}` });
-
-    return { embed };
   }
 }
 

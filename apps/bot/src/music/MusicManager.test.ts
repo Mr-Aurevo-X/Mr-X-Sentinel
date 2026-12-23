@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { logger, logService } from "@sentinel/core";
 import type { ChatInputCommandInteraction, Client } from "discord.js";
+import { KazagumoPlayer } from "kazagumo";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleMusic } from "../commands/handlers/music.js";
 import { MusicManager, musicManager } from "./MusicManager.js";
@@ -69,7 +70,13 @@ describe("MusicManager", () => {
 
   it("leaves queue progress to Kazagumo and only leaves voice when the queue is empty", async () => {
     manager.init(fakeClient());
-    const player = { guildId: "g1", play: vi.fn(), destroy: vi.fn(async () => undefined), queue: { length: 1 } };
+    const player = {
+      guildId: "g1",
+      loop: "none",
+      play: vi.fn(),
+      destroy: vi.fn(async () => undefined),
+      queue: { length: 1 },
+    };
 
     manager.kazagumo!.emit("playerEnd" as never, player as never);
     expect(player.play).not.toHaveBeenCalled();
@@ -82,6 +89,42 @@ describe("MusicManager", () => {
     manager.set247("g1", false);
     manager.kazagumo!.emit("playerEmpty" as never, player as never);
     expect(player.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips to the next track even when the current one is on repeat, and stays on repeat", () => {
+    manager.init(fakeClient());
+    const lavalink = Object.assign(new EventEmitter(), {
+      stopTrack: vi.fn(() => lavalink.emit("end", { reason: "stopped" })),
+      setGlobalVolume: vi.fn(),
+    });
+    const options = { guildId: "g1", voiceId: "v1", textId: "t1", deaf: true, volume: 100 };
+    const player = new KazagumoPlayer(manager.kazagumo!, lavalink as never, options as never, {});
+    const play = vi.spyOn(player, "play").mockResolvedValue(player);
+    manager.kazagumo!.players.set("g1", player);
+    manager.setLoop("g1", "track");
+    player.queue.current = { title: "A" } as never;
+    player.queue.push({ title: "B" } as never);
+
+    manager.skip("g1");
+    expect(Array.from(player.queue, (t) => t.title)).toEqual(["B"]);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(player.loop).toBe("track");
+  });
+
+  it("leaves at once when 24/7 is turned off with nothing left to play", () => {
+    const destroy = vi.fn(async () => undefined);
+    const idle = { guildId: "g1", destroy, queue: Object.assign([], { current: null }) };
+    manager.init(fakeClient());
+    manager.kazagumo!.players.set("g1", { ...idle, queue: Object.assign([], { current: {} }) } as never);
+    manager.leaveIfIdle("g1");
+    expect(destroy).not.toHaveBeenCalled();
+    manager.kazagumo!.players.set("g1", idle as never);
+    manager.set247("g1", true);
+    manager.leaveIfIdle("g1");
+    expect(destroy).not.toHaveBeenCalled();
+    manager.set247("g1", false);
+    manager.leaveIfIdle("g1");
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 
   it("frees the players of a lost session when Lavalink answers again", async () => {
@@ -184,6 +227,21 @@ describe("MusicManager.play", () => {
       expect(existing.play).not.toHaveBeenCalled();
       expect(create).not.toHaveBeenCalled();
     }
+  });
+
+  it("joins voice once when two first tracks are asked for together", async () => {
+    const created = fakePlayer();
+    created.play.mockImplementation(async () => void Object.assign(created, { playing: true }));
+    const { create, play } = setup({ created });
+    create.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5)); // time taken to join voice
+      manager.kazagumo!.players.set("g1", created as never);
+      return created as never;
+    });
+    await Promise.all([play(), play()]);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(created.queue.add).toHaveBeenCalledTimes(2);
+    expect(created.play).toHaveBeenCalledTimes(1);
   });
 
   it("joins again after a moderator disconnected the bot", async () => {

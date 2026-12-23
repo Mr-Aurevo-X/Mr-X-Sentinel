@@ -1,6 +1,7 @@
 import { formatMoney } from "@sentinel/shared";
 import { prisma } from "@sentinel/database";
 import type { Client, GuildMember } from "discord.js";
+import { logger } from "../../logger.js";
 import { economyService } from "./EconomyService.js";
 import { logService } from "../../services/LogService.js";
 import { assertSelfServiceRole } from "../../services/selfServiceRole.js";
@@ -25,15 +26,19 @@ export class ShopService {
       where: { id: itemId, guildId: member.guild.id },
     });
     if (!item) throw new Error("Article introuvable.");
-    if (item.roleId) assertSelfServiceRole(member.guild, item.roleId);
-    const wallet = await economyService.getOrCreateWallet(member.guild.id, member.id);
-    if (wallet.cash < item.price) throw new Error(`Pas assez d'argent. ${formatMoney(wallet.cash)} disponible.`);
-    await prisma.userWallet.update({
-      where: { guildId_userId: { guildId: member.guild.id, userId: member.id } },
-      data: { cash: { decrement: item.price } },
-    });
     if (item.roleId) {
-      await member.roles.add(item.roleId, "Achat boutique Mr-X Sentinel").catch(() => undefined);
+      assertSelfServiceRole(member.guild, item.roleId);
+      if (member.roles.cache.has(item.roleId)) throw new Error("Tu as déjà ce rôle.");
+    }
+    await economyService.charge(member.guild.id, member.id, item.price);
+    if (item.roleId) {
+      try {
+        await member.roles.add(item.roleId, "Achat boutique Mr-X Sentinel");
+      } catch (err) {
+        logger.warn({ err, guildId: member.guild.id, roleId: item.roleId }, "shop role not given, refunding");
+        await economyService.refund(member.guild.id, member.id, item.price);
+        throw new Error("Le bot n'a pas pu te donner le rôle : tu as été remboursé. Préviens un administrateur.");
+      }
     }
     await logService.log(client, member.guild.id, "economy", {
       title: "Achat boutique",

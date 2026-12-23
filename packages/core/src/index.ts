@@ -9,6 +9,7 @@ export * from "./services/LockdownService.js";
 export * from "./services/QuarantineService.js";
 export * from "./services/selfServiceRole.js";
 export * from "./services/tempVoiceOwners.js";
+export * from "./services/discordErrors.js";
 export * from "./services/ModLogService.js";
 export * from "./services/LogService.js";
 export * from "./services/LogProvisioningService.js";

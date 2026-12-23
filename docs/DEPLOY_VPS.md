@@ -7,7 +7,7 @@ Ce guide est **optionnel**. Sentinel n’est pas un service hébergé : tu clone
 
 Ce n’est pas le produit Sentinel.
 
-Ubuntu 22.04/24.04. **Node.js 22 LTS** (22.13 ou plus) si tu lances `deploy-commands` hors Docker.
+Ubuntu 22.04/24.04. **Node.js 22 LTS** (22.13 ou plus) seulement si tu lances le bot hors Docker.
 
 ## Profils RAM
 
@@ -62,10 +62,10 @@ docker compose -f docker-compose.prod.yml logs -f bot
 
 ## 5. Slash commands
 
-Depuis ta machine de dev (Node + pnpm + `.env` renseigné) :
+Sur le VPS, une fois les images construites (et après chaque mise à jour) :
 
 ```bash
-pnpm --filter @sentinel/bot deploy-commands
+docker compose -f docker-compose.prod.yml --env-file .env run --rm --no-deps bot node dist/deploy-commands.js
 ```
 
 Voir [`RUNBOOK.md`](RUNBOOK.md), [`SHARDING.md`](SHARDING.md), [`TESTING.md`](TESTING.md).

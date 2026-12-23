@@ -1,4 +1,4 @@
-import { prisma } from "@sentinel/database";
+import { prisma, type Prisma } from "@sentinel/database";
 import { formatMoney, REDIS_KEYS, SHOP_CATALOG, type ShopCatalogEntry } from "@sentinel/shared";
 import { getRedis } from "../../redis.js";
 import { economyService } from "./EconomyService.js";
@@ -22,9 +22,14 @@ export class InventoryService {
       .filter((x): x is { key: string; entry: ShopCatalogEntry; qty: number } => x != null);
   }
 
-  async addItem(guildId: string, userId: string, itemKey: string, quantity = 1) {
-    await economyService.getOrCreateWallet(guildId, userId);
-    await prisma.userInventoryItem.upsert({
+  async addItem(
+    guildId: string,
+    userId: string,
+    itemKey: string,
+    quantity = 1,
+    db: Prisma.TransactionClient = prisma,
+  ) {
+    await db.userInventoryItem.upsert({
       where: { guildId_userId_itemKey: { guildId, userId, itemKey } },
       create: { guildId, userId, itemKey, quantity },
       update: { quantity: { increment: quantity } },
@@ -38,45 +43,38 @@ export class InventoryService {
     if (wallet.cash < entry.price) {
       throw new Error(`Pas assez d'argent. Il te manque ${formatMoney(entry.price - wallet.cash)}.`);
     }
-    await prisma.userWallet.update({
-      where: { guildId_userId: { guildId, userId } },
-      data: { cash: { decrement: entry.price } },
+    await prisma.$transaction(async (tx) => {
+      await economyService.charge(guildId, userId, entry.price, tx);
+      await this.addItem(guildId, userId, itemKey, 1, tx);
     });
-    await this.addItem(guildId, userId, itemKey);
     return entry;
   }
 
   async useItem(guildId: string, userId: string, itemKey: string) {
     const entry = SHOP_CATALOG[itemKey];
     if (!entry) throw new Error("Article inconnu.");
-    const row = await prisma.userInventoryItem.findUnique({
-      where: { guildId_userId_itemKey: { guildId, userId, itemKey } },
-    });
-    if (!row || row.quantity < 1) throw new Error("Tu n'as pas cet objet.");
-
-    if (entry.effect === "shield") {
-      await prisma.userWallet.update({
-        where: { guildId_userId: { guildId, userId } },
-        data: { robShieldUntil: new Date(Date.now() + SHIELD_DURATION_MS) },
-      });
-    } else if (entry.effect === "mystery") {
-      const reward = Math.floor(Math.random() * 2000) + 200;
-      await prisma.userWallet.update({
-        where: { guildId_userId: { guildId, userId } },
-        data: { cash: { increment: reward } },
-      });
-    }
-
-    if (row.quantity <= 1) {
-      await prisma.userInventoryItem.delete({
-        where: { guildId_userId_itemKey: { guildId, userId, itemKey } },
-      });
-    } else {
-      await prisma.userInventoryItem.update({
-        where: { guildId_userId_itemKey: { guildId, userId, itemKey } },
+    await prisma.$transaction(async (tx) => {
+      // Taken first: whoever gets the item gets its effect, once.
+      const [left] = await tx.userInventoryItem.updateManyAndReturn({
+        where: { guildId, userId, itemKey, quantity: { gte: 1 } },
         data: { quantity: { decrement: 1 } },
       });
-    }
+      if (!left) throw new Error("Tu n'as pas cet objet.");
+      if (left.quantity === 0) await tx.userInventoryItem.delete({ where: { id: left.id } });
+
+      if (entry.effect === "shield") {
+        await tx.userWallet.update({
+          where: { guildId_userId: { guildId, userId } },
+          data: { robShieldUntil: new Date(Date.now() + SHIELD_DURATION_MS) },
+        });
+      } else if (entry.effect === "mystery") {
+        const reward = Math.floor(Math.random() * 2000) + 200;
+        await tx.userWallet.update({
+          where: { guildId_userId: { guildId, userId } },
+          data: { cash: { increment: reward } },
+        });
+      }
+    });
     return entry;
   }
 

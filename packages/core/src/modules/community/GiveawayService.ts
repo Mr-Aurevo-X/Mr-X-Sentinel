@@ -1,6 +1,8 @@
 import { prisma } from "@sentinel/database";
 import type { Client, TextChannel } from "discord.js";
 import { COLORS } from "@sentinel/shared";
+import { logger } from "../../logger.js";
+import { fetchChannelIfAny } from "../../services/discordErrors.js";
 
 export class GiveawayService {
   async create(channel: TextChannel, creatorId: string, prize: string, durationHours: number, winners = 1) {
@@ -34,24 +36,27 @@ export class GiveawayService {
   async enter(giveawayId: string, userId: string) {
     const g = await prisma.giveaway.findUnique({ where: { id: giveawayId } });
     if (!g || g.ended || g.endsAt.getTime() < Date.now()) return false;
-    const entries = (g.entries as string[]) ?? [];
-    if (entries.includes(userId)) return true;
-    entries.push(userId);
-    await prisma.giveaway.update({ where: { id: giveawayId }, data: { entries } });
+    // Added by the database itself: writing back the list read above would drop whoever entered meanwhile.
+    await prisma.$executeRaw`
+      UPDATE "Giveaway" SET entries = entries || to_jsonb(${userId}::text)
+      WHERE id = ${giveawayId} AND NOT entries @> to_jsonb(${userId}::text)`;
     return true;
   }
 
   async end(client: Client, giveawayId: string) {
     const g = await prisma.giveaway.findUnique({ where: { id: giveawayId } });
     if (!g || g.ended) return null;
+    const ch = await fetchChannelIfAny(client, g.channelId);
     const entries = [...new Set((g.entries as string[]) ?? [])];
-    const shuffled = entries.sort(() => Math.random() - 0.5);
-    const winnerIds = shuffled.slice(0, Math.max(1, g.winners));
-    await prisma.giveaway.update({
-      where: { id: giveawayId },
+    const winnerIds: string[] = [];
+    while (entries.length > 0 && winnerIds.length < Math.max(1, g.winners)) {
+      winnerIds.push(...entries.splice(Math.floor(Math.random() * entries.length), 1));
+    }
+    const { count } = await prisma.giveaway.updateMany({
+      where: { id: giveawayId, ended: false },
       data: { ended: true, winnerIds },
     });
-    const ch = await client.channels.fetch(g.channelId).catch(() => null);
+    if (count === 0) return null; // already drawn by someone else
     if (ch?.isTextBased() && "send" in ch && g.messageId) {
       const winnersText = winnerIds.length ? winnerIds.map((id) => `<@${id}>`).join(", ") : "Aucun participant";
       await ch
@@ -72,10 +77,13 @@ export class GiveawayService {
 
   async tick(client: Client) {
     const due = await prisma.giveaway.findMany({
-      where: { ended: false, endsAt: { lte: new Date() } },
+      // Each shard only sees its own servers.
+      where: { ended: false, endsAt: { lte: new Date() }, guildId: { in: [...client.guilds.cache.keys()] } },
       take: 10,
     });
-    for (const g of due) await this.end(client, g.id);
+    for (const g of due) {
+      await this.end(client, g.id).catch((err) => logger.warn({ err, giveawayId: g.id }, "giveaway not ended, retrying"));
+    }
   }
 
   async listActive(guildId: string) {

@@ -138,7 +138,7 @@ export const handleMusicComponent: ComponentHandler = async ({ interaction, guil
     return;
   }
   if (parsed.action === "skip") {
-    await player.skip();
+    musicManager.skip(guildIdMusic);
     await ephemeralComponent(interaction, { embeds: [successEmbed("Musique", "Piste suivante.")] });
     return;
   }

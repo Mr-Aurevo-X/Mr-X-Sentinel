@@ -28,7 +28,7 @@ Pour un bot **allumé en permanence**, il te faut **ton** VPS (machine distante 
 
 ## Statut : corrections ponctuelles
 
-Le développement de **cette** version — dépôt [Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche `main`, release **[v2.0.0](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel/releases/tag/v2.0.0)** — est **terminé** : pas de nouvelle fonctionnalité prévue. Des corrections peuvent être publiées sur `main` après cette release. `v1.0.0` est l’ancienne photographie (avant dashboard / ACK / arm).
+Le développement de **cette** version — dépôt [Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche `main`, release **[v2.0.1](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel/releases/tag/v2.0.1)** — est **terminé** : pas de nouvelle fonctionnalité prévue. Des corrections peuvent être publiées sur `main` après cette release. `v2.0.1` corrige `v2.0.0`, sans nouvelle fonctionnalité. `v1.0.0` est l’ancienne photographie (avant dashboard / ACK / arm).
 
 Le dépôt **reste public et disponible** (pas archivé) : code, docs, release, licence. Chacun clone ou fork, crée **son** appli Discord, et fait tourner **son** bot. Il n’y a pas d’instance officielle à inviter.
 
@@ -94,7 +94,6 @@ Parité legacy : [`docs/LEGACY_FEATURE_MATRIX.md`](docs/LEGACY_FEATURE_MATRIX.md
 
 - Server Members Intent  
 - Message Content Intent  
-- **Guild Message Reactions** (giveaways 🎉, reaction roles)
 
 ### Invitation (permissions administrateur)
 
@@ -197,7 +196,7 @@ Le panel (`/guilds/[id]`) couvre toute la config : sécurité, automod, communau
 | `pnpm docker:up` | Démarre Postgres, Redis, Lavalink |
 | `pnpm docker:down` | Arrête les conteneurs |
 | `pnpm db:migrate` | Applique les migrations Prisma versionnées |
-| `pnpm --filter @sentinel/bot deploy-commands` | Enregistre les slash commands |
+| `pnpm --filter @sentinel/bot deploy-commands` | Enregistre les slash commands (après `pnpm build`) |
 
 **Services Docker** ([docker-compose.yml](docker-compose.yml)) :
 
@@ -213,7 +212,7 @@ Le panel (`/guilds/[id]`) couvre toute la config : sécurité, automod, communau
 
 1. Inviter le bot avec le [lien d’invitation](#invitation-permissions-administrateur).
 2. **`/setup`** — logs + quarantaine. La sécurité reste en **surveillance seule**. Active les modules (éco, XP, tickets, fun, musique, communauté) via les boutons.
-3. **`/security whitelist_add`** pour le staff de confiance, puis **`/security arm`**. Whitelist et anti-nuke sont réservés au propriétaire du serveur, sur Discord comme dans le dashboard. Une fois armé, le bot sanctionne aussi un modérateur hors whitelist qui enchaîne `/ban` ou `/kick` (mêmes seuils qu’à la main) ou `/nuke` (3 en une minute). Il retire aussi un rôle à permissions sensibles (administrateur, bannir, gérer le serveur, les rôles, les salons, les webhooks ou les messages) donné par quelqu’un hors whitelist.
+3. **`/security whitelist_add`** pour le staff de confiance, puis **`/security arm`**. Whitelist et anti-nuke sont réservés au propriétaire du serveur, sur Discord comme dans le dashboard. Une fois armé, le bot sanctionne aussi un modérateur hors whitelist qui enchaîne `/ban` ou `/kick` (mêmes seuils qu’à la main) ou `/nuke` (3 en une minute). Il retire aussi un rôle à permissions sensibles (administrateur, bannir, expulser, exclure temporairement, gérer le serveur, les rôles, les salons, les webhooks ou les messages) donné par quelqu’un hors whitelist.
 4. **`/dashboard`** — lien du panel web (propriétaire du serveur).
 5. **`/fonctionnement`** — guide interactif (réservé au **propriétaire** du serveur).
 6. Si tickets / éco / XP sont activés : `/ticket setup`, `/admin shop_add`, `/levels channel`, `/config welcome`.
@@ -254,7 +253,7 @@ Le panel (`/guilds/[id]`) couvre toute la config : sécurité, automod, communau
 | `/admin shop_remove` | Retirer un article boutique serveur |
 | `/backup create` | Snapshot du serveur |
 | `/backup list` | Lister les snapshots |
-| `/backup restore` | Restaurer : `repair` (défaut, recrée le manquant) ou `full` (owner, supprime aussi le surplus) |
+| `/backup restore` | Restaurer (propriétaire du serveur) : `repair` (défaut, recrée le manquant) ou `full` (supprime aussi le surplus) |
 | `/security status` | État sécurité / lockdown / armé |
 | `/security arm` | Armer anti-nuke (après setup + whitelist) |
 | `/security disarm` | Repasser en surveillance seule |
@@ -313,7 +312,7 @@ Les hubs casino et mini-jeux s’ouvrent par **boutons** depuis `/sentinel menu`
 | Commande | Description |
 |----------|-------------|
 | `/ticket open` | Ouvrir un ticket |
-| `/ticket setup` | Publier le panneau (admin) |
+| `/ticket setup` | Publier le panneau (propriétaire du serveur) |
 | `/ticket claim` | Prendre en charge (staff) |
 | `/ticket close` | Fermer le ticket (staff) |
 | `/ticket reopen` `add` `remove` `rename` `config` | Gestion avancée (staff) |
@@ -462,7 +461,7 @@ Mr-X-Sentinel/
 3. Dry-run :  
    `pnpm migrate:ult -- --source-url=postgresql://USER:PASS@HOST:5432/ult_db --guild-id=VOTRE_GUILD_ID --dry-run`
 4. Import réel (sans `--dry-run`) pour le même `--guild-id`.
-5. Redéployer les commandes : `pnpm --filter @sentinel/bot deploy-commands`
+5. Redéployer les commandes : `pnpm db:generate`, `pnpm build`, puis `pnpm --filter @sentinel/bot deploy-commands`
 
 Données migrées : config guild (`guild_configs`), wallets/XP (`users`), warns (`warnings`). Starboard historique et rappels passés restent hors scope.
 
@@ -476,8 +475,8 @@ Données migrées : config guild (`guild_configs`), wallets/XP (`users`), warns 
 | Fichier `.env` invisible | Cursor : Ctrl+P → `.env` ; Windows : afficher les fichiers masqués |
 | `pnpm db:migrate` échoue | `docker compose up -d` ; utiliser le port **5433** dans `DATABASE_URL` (conflit si Postgres Windows tourne sur 5432) |
 | Bot ne démarre pas | Vérifier `DISCORD_TOKEN` et `DATABASE_URL` dans `.env` |
-| Slash commands absentes | `pnpm --filter @sentinel/bot deploy-commands` |
-| Giveaways / reaction roles inactifs | Activer **Guild Message Reactions** dans le Portal Discord |
+| Slash commands absentes | `pnpm build` puis `pnpm --filter @sentinel/bot deploy-commands` (en Docker : voir [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md#5-slash-commands)) |
+| Giveaways / reaction roles inactifs | Vérifier que le bot voit le salon et, pour un rôle, que le rôle du bot est placé au-dessus |
 | `/owner` refusé | Renseigner `BOT_OWNER_ID` dans `.env` (votre ID utilisateur) |
 | `/music play` ne marche pas | Être en vocal ; Lavalink up (`docker compose ps`). Après une mise à jour : `docker compose up -d --force-recreate lavalink`. Si seul YouTube échoue : [OAuth ou poToken](https://github.com/lavalink-devs/youtube-source#using-oauth-tokens) dans `lavalink/application.yml` |
 | Dashboard login impossible | `DISCORD_CLIENT_SECRET`, `NEXTAUTH_SECRET`, redirect OAuth |

@@ -4,7 +4,7 @@ import type { Client } from "discord.js";
 const db = vi.hoisted(() => ({
   shopItem: { findFirst: vi.fn() },
   reactionRole: { findFirst: vi.fn() },
-  userWallet: { upsert: vi.fn(), update: vi.fn() },
+  userWallet: { upsert: vi.fn(), updateManyAndReturn: vi.fn() },
 }));
 
 vi.mock("@sentinel/database", () => ({ prisma: db, getGuildConfig: vi.fn() }));
@@ -26,7 +26,7 @@ function memberIn(rolePermissions: bigint) {
   const member = {
     id: "u1",
     guild,
-    roles: { add: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined) },
+    roles: { cache: new Map(), add: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined) },
   };
   guild.members.fetch.mockResolvedValue(member);
   return member;
@@ -42,6 +42,7 @@ describe("roles handed out by the bot", () => {
     db.shopItem.findFirst.mockResolvedValue({ id: "i1", name: "Rôle", price: 10, roleId: "r1" });
     db.reactionRole.findFirst.mockResolvedValue({ roleId: "r1" });
     db.userWallet.upsert.mockResolvedValue({ cash: 100 });
+    db.userWallet.updateManyAndReturn.mockResolvedValue([{ cash: 90 }]);
   });
 
   it("refuses to sell an administrator role and does not charge the member", async () => {
@@ -49,7 +50,7 @@ describe("roles handed out by the bot", () => {
     await expect(new ShopService().buy(member as never, "i1", client)).rejects.toThrow(
       /permissions sensibles/,
     );
-    expect(db.userWallet.update).not.toHaveBeenCalled();
+    expect(db.userWallet.updateManyAndReturn).not.toHaveBeenCalled();
     expect(member.roles.add).not.toHaveBeenCalled();
   });
 

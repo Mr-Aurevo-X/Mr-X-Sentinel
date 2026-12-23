@@ -2,6 +2,7 @@ import { prisma } from "@sentinel/database";
 import type { Client } from "discord.js";
 import { formatMoney } from "@sentinel/shared";
 import { economyService } from "../economy/EconomyService.js";
+import { logger } from "../../logger.js";
 import { logService } from "../../services/LogService.js";
 
 export class FunService {
@@ -55,21 +56,28 @@ export class FunService {
     return win ? bet : -bet;
   }
 
-  async applyBet(guildId: string, userId: string, payout: number, client: Client, game: string) {
-    const wallet = await economyService.getOrCreateWallet(guildId, userId);
-    const newCash = Math.max(0, wallet.cash + payout);
-    await prisma.userWallet.update({
-      where: { guildId_userId: { guildId, userId } },
-      data: { cash: newCash },
+  /**
+   * `stake` is what the player must still have for the game to count (0 when it was already taken):
+   * otherwise several bets sent together could all be played with the same money.
+   */
+  async applyBet(guildId: string, userId: string, payout: number, client: Client, game: string, stake: number) {
+    await economyService.getOrCreateWallet(guildId, userId);
+    const [wallet] = await prisma.userWallet.updateManyAndReturn({
+      where: { guildId, userId, ...(stake > 0 ? { cash: { gte: stake } } : {}) },
+      data: { cash: { increment: payout } },
     });
+    if (!wallet) throw new Error(`Pas assez d'argent pour miser ${formatMoney(stake)}.`);
     if (Math.abs(payout) >= 500) {
-      await logService.log(client, guildId, "economy", {
-        title: `Casino — ${game}`,
-        description: `<@${userId}> : ${payout >= 0 ? "+" : ""}${formatMoney(Math.abs(payout))}`,
-        actorId: userId,
-      });
+      // The bet is settled: a log that fails must not make it look like it was not.
+      await logService
+        .log(client, guildId, "economy", {
+          title: `Casino — ${game}`,
+          description: `<@${userId}> : ${payout >= 0 ? "+" : ""}${formatMoney(Math.abs(payout))}`,
+          actorId: userId,
+        })
+        .catch((err) => logger.warn({ err, guildId }, "casino log failed"));
     }
-    return newCash;
+    return wallet.cash;
   }
 }
 

@@ -7,6 +7,13 @@ describe("permissions", () => {
     expect(hasDangerousPermissions(admin)).toBe(true);
   });
 
+  it.each([
+    ["kick", 1n << 1n],
+    ["timeout", 1n << 40n],
+  ])("flags %s: it is enough to use the bot's /ban and /nuke", (_name, bit) => {
+    expect(hasDangerousPermissions(bit)).toBe(true);
+  });
+
   it("returns false for send-messages only", () => {
     const perms = 2048n;
     expect(hasDangerousPermissions(perms)).toBe(false);

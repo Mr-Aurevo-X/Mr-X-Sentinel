@@ -9,9 +9,7 @@ Runbook optionnel pour un déploiement que **tu** héberges : [FakeVPS](https://
 3. OAuth Discord : redirect `https://VOTRE_DOMAINE/api/auth/callback/discord`.
 4. Lancer : `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`
 5. Vérifier : `curl -s http://localhost:3000/api/health`
-6. Slash commands : `pnpm --filter @sentinel/bot deploy-commands`
-
-Node **22 LTS** (22.13 ou plus) pour le déploiement des slash commands hors Docker (pas Node 24+).
+6. Slash commands : `docker compose -f docker-compose.prod.yml --env-file .env run --rm --no-deps bot node dist/deploy-commands.js`
 
 ## Profils Compose
 

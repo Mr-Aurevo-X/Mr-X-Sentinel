@@ -40,9 +40,7 @@ export class LevelRewardService {
     const toRemove = member.roles.cache.filter((r) => rewardRoles.has(r.id) && r.id !== role.id);
 
     try {
-      if (toRemove.size > 0) {
-        await member.roles.remove([...toRemove.values()], "Mise à jour rôle de niveau");
-      }
+      await this.removeRoles(member, toRemove.keys(), "Mise à jour rôle de niveau");
       if (!member.roles.cache.has(role.id)) {
         await member.roles.add(role, "Attribution automatique rôle de niveau");
       }
@@ -112,12 +110,19 @@ export class LevelRewardService {
   private async clearMemberRewardRoles(member: GuildMember): Promise<void> {
     const rewardRoles = member.guild.roles.cache.filter((r) => isLevelRewardRoleName(r.name));
     const toRemove = member.roles.cache.filter((r) => rewardRoles.has(r.id));
-    if (toRemove.size === 0) return;
     try {
-      await member.roles.remove([...toRemove.values()], "Retrait rôles de niveau");
+      await this.removeRoles(member, toRemove.keys(), "Retrait rôles de niveau");
     } catch {
       // ignoré
     }
+  }
+
+  /**
+   * One by one: given a list, discord.js writes back every other role it has in cache, including one
+   * taken away a moment before.
+   */
+  private async removeRoles(member: GuildMember, roleIds: Iterable<string>, reason: string): Promise<void> {
+    for (const roleId of [...roleIds]) await member.roles.remove(roleId, reason);
   }
 }
 

@@ -5,7 +5,7 @@
 ```bash
 pnpm verify              # typecheck + lint + test + build:ci
 pnpm verify:smoke        # slash commands, presets JSON, DB/Redis si configurés
-pnpm test:integration    # Prisma contre DATABASE_URL (CI ou local)
+pnpm test:integration    # config, économie et giveaways contre DATABASE_URL (CI ou local)
 ```
 
 ## Tests unitaires (Vitest)

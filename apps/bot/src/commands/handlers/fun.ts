@@ -20,7 +20,7 @@ export async function handleFun(
     if (wallet.cash < bet) throw new Error(`Pas assez d'argent. Solde : ${formatMoney(wallet.cash)}.`);
     const session = await startBlackjackSession(guildId, userId, bet);
     if (sessionPlayerTotal(session) === 21) {
-      const bal = await funService.applyBet(guildId, userId, bet * 2, client, "blackjack");
+      const bal = await funService.applyBet(guildId, userId, bet * 2, client, "blackjack", 0);
       return {
         embeds: [buildFunResultEmbed("Blackjack", "🎉 Blackjack naturel !", bet, bal, true)],
       };
@@ -39,7 +39,7 @@ export async function handleFun(
 
   if (sub === "coinflip") {
     const r = funService.coinflip(bet);
-    const bal = await funService.applyBet(guildId, userId, r.payout, client, "coinflip");
+    const bal = await funService.applyBet(guildId, userId, r.payout, client, "coinflip", bet);
     return {
       embeds: [
         buildFunResultEmbed(
@@ -57,7 +57,7 @@ export async function handleFun(
     await interaction.editReply({ embeds: [buildSlotsSpinEmbed(["?", "?", "?"])] });
     await new Promise((r) => setTimeout(r, 800));
     const r = funService.slots(bet);
-    const bal = await funService.applyBet(guildId, userId, r.payout, client, "slots");
+    const bal = await funService.applyBet(guildId, userId, r.payout, client, "slots", bet);
     return {
       embeds: [
         buildFunResultEmbed(
@@ -73,7 +73,7 @@ export async function handleFun(
 
   const color = interaction.options.getString("color", true) as "red" | "black" | "green";
   const r = funService.roulette(bet, color);
-  const bal = await funService.applyBet(guildId, userId, r.payout, client, "roulette");
+  const bal = await funService.applyBet(guildId, userId, r.payout, client, "roulette", bet);
   return {
     embeds: [
       buildFunResultEmbed(

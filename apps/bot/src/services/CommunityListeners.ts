@@ -6,14 +6,15 @@ import {
   type Message,
   type MessageReaction,
   type TextChannel,
+  type VoiceBasedChannel,
   type VoiceState,
 } from "discord.js";
-import { rememberTempVoice, runSafely } from "@sentinel/core";
+import { isRefusedByDiscord, isTempVoice, rememberTempVoice, runSafely } from "@sentinel/core";
 import { getGuildConfig, updateGuildConfig, prisma } from "@sentinel/database";
 import { buildSimpleEmbed } from "../ui/embeds.js";
 
-/** channelId -> owner userId for temp VCs created by the bot */
-const tempVoiceOwned = new Map<string, string>();
+/** A reminder that Discord cannot deliver is tried again for a day. */
+const REMINDER_GIVE_UP_MS = 24 * 3_600_000;
 
 export function registerCommunityListeners(client: Client): void {
   client.on(Events.MessageCreate, async (message) => {
@@ -31,6 +32,10 @@ export function registerCommunityListeners(client: Client): void {
 
   client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
     await handleTempVoice(oldState, newState);
+  });
+
+  client.once(Events.ClientReady, (ready) => {
+    runSafely("temp voice cleanup", () => removeEmptyTempVoices(ready));
   });
 
   setInterval(() => {
@@ -167,21 +172,34 @@ async function handleTempVoice(oldState: VoiceState, newState: VoiceState): Prom
       .catch(() => null);
     if (created) {
       const ownerId = newState.member.id;
-      tempVoiceOwned.set(created.id, ownerId);
       runSafely("temp voice owner", () => rememberTempVoice(created.id, ownerId));
-      await newState.member.voice.setChannel(created.id).catch(() => undefined);
+      // The member may be gone already: nobody would ever leave the channel, which is what removes it.
+      await newState.member.voice
+        .setChannel(created.id)
+        .catch(() => created.delete("Temp VC vide").catch(() => undefined));
     }
   }
 
   // Delete empty temp VCs
   const leftId = oldState.channelId;
-  if (leftId && tempVoiceOwned.has(leftId) && leftId !== hubId) {
-    const ch = oldState.channel;
-    if (ch && ch.members.size === 0) {
-      tempVoiceOwned.delete(leftId);
-      await ch.delete("Temp VC vide").catch(() => undefined);
+  const left = oldState.channel;
+  if (!leftId || !left || leftId === hubId || left.members.size > 0) return;
+  if (await isTempVoice(leftId)) await deleteIfEmpty(left);
+}
+
+/** Channels emptied while the bot was off: nobody will leave them any more. */
+async function removeEmptyTempVoices(client: Client): Promise<void> {
+  for (const guild of client.guilds.cache.values()) {
+    for (const channel of guild.channels.cache.values()) {
+      if (!channel.isVoiceBased() || channel.members.size > 0) continue;
+      if (await isTempVoice(channel.id)) await deleteIfEmpty(channel);
     }
   }
+}
+
+async function deleteIfEmpty(channel: VoiceBasedChannel): Promise<void> {
+  // Someone may have joined while Redis was answering.
+  if (channel.members.size === 0) await channel.delete("Temp VC vide").catch(() => undefined);
 }
 
 async function handleStarboard(reaction: MessageReaction, client: Client): Promise<void> {
@@ -230,19 +248,35 @@ async function handleStarboard(reaction: MessageReaction, client: Client): Promi
     .catch(() => undefined);
 }
 
+let sendingReminders = false;
+
 export async function tickReminders(client: Client): Promise<void> {
-  const due = await prisma.reminder.findMany({
-    where: { done: false, dueAt: { lte: new Date() } },
-    take: 25,
-  });
-  for (const r of due) {
-    const ch = await client.channels.fetch(r.channelId).catch(() => null);
-    if (ch?.isTextBased() && !ch.isDMBased()) {
-      await ch
-        .send({ content: `<@${r.userId}> ⏰ **Rappel** : ${r.message}` })
-        .catch(() => undefined);
+  if (sendingReminders) return; // a slow round must not be sent again by the next one
+  sendingReminders = true;
+  try {
+    const due = await prisma.reminder.findMany({
+      // Each shard only sees its own servers.
+      where: { done: false, dueAt: { lte: new Date() }, guildId: { in: [...client.guilds.cache.keys()] } },
+      orderBy: { dueAt: "asc" },
+      take: 25,
+    });
+    for (const r of due) {
+      try {
+        const ch = await client.channels.fetch(r.channelId);
+        if (ch?.isTextBased() && !ch.isDMBased()) {
+          await ch.send({
+            content: `<@${r.userId}> ⏰ **Rappel** : ${r.message}`.slice(0, 2000),
+            // Anyone can write a reminder: @everyone in it must not ping the whole server.
+            allowedMentions: { users: [r.userId] },
+          });
+        }
+      } catch (err) {
+        if (!isRefusedByDiscord(err) && Date.now() - r.dueAt.getTime() < REMINDER_GIVE_UP_MS) continue;
+      }
+      await prisma.reminder.update({ where: { id: r.id }, data: { done: true } });
     }
-    await prisma.reminder.update({ where: { id: r.id }, data: { done: true } });
+  } finally {
+    sendingReminders = false;
   }
 }
 

@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { prisma, getOrCreateGuild, getGuildConfig, updateGuildConfig } from "./index.js";
+import {
+  prisma,
+  getOrCreateGuild,
+  getGuildConfig,
+  invalidateGuildConfigCache,
+  updateGuildConfig,
+} from "./index.js";
 
 const runIntegration = Boolean(process.env.DATABASE_URL);
 
@@ -35,6 +41,25 @@ describe.skipIf(!runIntegration)("database integration", () => {
       update: { cash: 200 },
     });
     expect(updated.cash).toBe(200);
+  });
+
+  it("keeps every patch when several settings are written at once", async () => {
+    const arm = { ...(await getGuildConfig(guildId)).antiNuke, monitorOnly: false };
+    for (let round = 0; round < 5; round++) {
+      await updateGuildConfig(guildId, { antiNuke: { ...arm, monitorOnly: true } });
+      await Promise.all([
+        updateGuildConfig(guildId, { counting: { channelId: "c", nextNumber: round + 1, lastUserId: null, highScore: 0 } }),
+        updateGuildConfig(guildId, { antiNuke: arm }),
+        updateGuildConfig(guildId, { birthday: { channelId: `b${round}`, entries: {} } }),
+      ]);
+      invalidateGuildConfigCache(guildId);
+      const cfg = await getGuildConfig(guildId);
+      expect([cfg.antiNuke.monitorOnly, cfg.counting.nextNumber, cfg.birthday.channelId]).toEqual([
+        false,
+        round + 1,
+        `b${round}`,
+      ]);
+    }
   });
 
   it("sees the patch on the next getGuildConfig after update", async () => {

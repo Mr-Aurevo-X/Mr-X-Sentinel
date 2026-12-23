@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { getRedis, funService, economyService } from "@sentinel/core";
-import { prisma } from "@sentinel/database";
-import { formatMoney } from "@sentinel/shared";
 
 export type BlackjackSession = {
   id: string;
@@ -15,18 +13,14 @@ export type BlackjackSession = {
 };
 
 const TTL = 600;
+const LOCK_SEC = 60;
 
 function total(cards: number[]) {
   return cards.reduce((a, b) => a + b, 0);
 }
 
 export async function startBlackjackSession(guildId: string, userId: string, bet: number): Promise<BlackjackSession> {
-  const wallet = await economyService.getOrCreateWallet(guildId, userId);
-  if (wallet.cash < bet) throw new Error(`Pas assez d'argent. Solde : ${formatMoney(wallet.cash)}.`);
-  await prisma.userWallet.update({
-    where: { guildId_userId: { guildId, userId } },
-    data: { cash: { decrement: bet } },
-  });
+  await economyService.charge(guildId, userId, bet);
   const hand = funService.blackjackDeal();
   const session: BlackjackSession = {
     id: randomUUID().slice(0, 8),
@@ -40,6 +34,15 @@ export async function startBlackjackSession(guildId: string, userId: string, bet
   };
   await getRedis().setex(`bj:${session.id}`, TTL, JSON.stringify(session));
   return session;
+}
+
+/** False while another click on the same hand is being played, and once the hand is over. */
+export async function lockBlackjackSession(id: string): Promise<boolean> {
+  return (await getRedis().set(`bj:${id}:lock`, "1", "EX", LOCK_SEC, "NX")) === "OK";
+}
+
+export async function unlockBlackjackSession(id: string) {
+  await getRedis().del(`bj:${id}:lock`);
 }
 
 export async function getBlackjackSession(id: string): Promise<BlackjackSession | null> {
@@ -80,11 +83,7 @@ export async function hitSession(s: BlackjackSession): Promise<BlackjackSession>
 
 export async function doubleSession(s: BlackjackSession): Promise<BlackjackSession> {
   if (s.doubled || s.player.length > 2) throw new Error("Double impossible.");
-  const extra = s.bet;
-  await prisma.userWallet.update({
-    where: { guildId_userId: { guildId: s.guildId, userId: s.userId } },
-    data: { cash: { decrement: extra } },
-  });
+  await economyService.charge(s.guildId, s.userId, s.bet);
   s.bet *= 2;
   s.doubled = true;
   const hit = funService.blackjackHit(sessionPlayerTotal(s));
@@ -102,7 +101,7 @@ export async function standSession(s: BlackjackSession): Promise<{ session: Blac
   }
   const pTotal = sessionPlayerTotal(s);
   const dTotal = sessionDealerTotal(s);
-  const push = pTotal === dTotal;
+  const push = pTotal <= 21 && pTotal === dTotal;
   const win = !push && (dTotal > 21 || pTotal > dTotal) && pTotal <= 21;
   const payout = funService.blackjackPayout(s.bet, win, push);
   await saveBlackjackSession(s);
