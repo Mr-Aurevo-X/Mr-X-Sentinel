@@ -98,34 +98,6 @@ describe("security listeners", () => {
     expect(m.securityEvent).toHaveBeenCalledTimes(1);
   });
 
-  describe("a role edited by someone outside the whitelist", () => {
-    const [KICK, BAN, ADMIN, EMBED, TIMEOUT] = [1n << 1n, 1n << 2n, 1n << 3n, 1n << 14n, 1n << 40n];
-
-    async function edit(before: bigint, after: bigint) {
-      const { client, djs, guild } = setup();
-      const role = { id: "r1", position: 1, managed: false, setPermissions: vi.fn().mockResolvedValue(undefined) };
-      Object.assign(guild, { roles: { cache: new Map([["r1", role]]) } });
-      Object.assign(guild.members, { me: { roles: { highest: { position: 5 } } } });
-      new PermissionGuardModule(djs).register();
-      const changes = [{ key: "permissions", old: String(before), new: String(after) }];
-      const entry = { action: AuditLogEvent.RoleUpdate, executorId: "evil", targetId: "r1", changes };
-      client.emit("guildAuditLogEntryCreate", entry, guild);
-      await flush();
-      return role.setPermissions.mock.calls.map(([permissions]) => permissions);
-    }
-
-    it("never gets back what was taken away from it", async () => {
-      expect(await edit(ADMIN | KICK | TIMEOUT, KICK | TIMEOUT)).toEqual([]);
-      expect(await edit(BAN | KICK | TIMEOUT, TIMEOUT | EMBED)).toEqual([]);
-      expect(m.securityEvent).not.toHaveBeenCalled();
-    });
-
-    it("only loses the sensitive permissions that were added", async () => {
-      expect(await edit(BAN | KICK, KICK | ADMIN | EMBED)).toEqual([KICK | EMBED]);
-      expect(m.securityEvent).toHaveBeenCalledTimes(1);
-    });
-  });
-
   it("logs a database outage instead of letting it kill the process", async () => {
     const { client, djs, guild } = setup();
     m.getGuildConfig.mockRejectedValue(new Error("P1001"));

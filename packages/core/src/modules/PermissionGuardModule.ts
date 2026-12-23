@@ -3,10 +3,13 @@ import { dangerousPermissions, hasDangerousPermissions } from "@sentinel/shared"
 import { getGuildConfig, getGuildSetupComplete, isWhitelisted, prisma } from "@sentinel/database";
 import { logger } from "../logger.js";
 import { runSafely } from "../runSafely.js";
+import { createTurns } from "../turns.js";
 import { modLogService } from "../services/ModLogService.js";
 import { isSecurityArmed, shouldRunPermissionGuard } from "./featureGates.js";
 
 export class PermissionGuardModule {
+  private roleTurns = createTurns();
+
   constructor(private client: Client) {}
 
   register(): void {
@@ -41,16 +44,14 @@ export class PermissionGuardModule {
 
     for (const change of entry.changes ?? []) {
       if (change.key !== "permissions" || !change.new) continue;
-      const next = BigInt(String(change.new));
-      // Only what was added: writing the old permissions back would return those someone just took away.
-      const added = dangerousPermissions(next & ~BigInt(String(change.old ?? 0)));
+      const added = dangerousPermissions(BigInt(String(change.new)) & ~BigInt(String(change.old ?? 0)));
       if (added === 0n) continue;
 
-      await this.record(guild, entry, armed, { permissions: String(change.new) });
-
       if (armed && entry.targetId && change.old != null) {
-        await this.setRolePermissions(guild, entry.targetId, next & ~added);
+        const roleId = entry.targetId;
+        await this.roleTurns(roleId, () => this.takeBackPermissions(guild, roleId, added));
       }
+      await this.record(guild, entry, armed, { permissions: String(change.new) });
     }
   }
 
@@ -120,11 +121,21 @@ export class PermissionGuardModule {
     });
   }
 
-  private async setRolePermissions(guild: Guild, roleId: string, permissions: bigint): Promise<void> {
-    const role = guild.roles.cache.get(roleId) ?? (await guild.roles.fetch(roleId).catch(() => null));
+  /**
+   * Starts from what the role has now, not from the audit entry: the role may have been edited again
+   * since, and writing older permissions would give back some that were just taken away.
+   */
+  private async takeBackPermissions(guild: Guild, roleId: string, added: bigint): Promise<void> {
+    const failed = (err: unknown) => {
+      logger.warn({ err, guildId: guild.id, roleId }, "dangerous permissions not taken back");
+      return null;
+    };
+    const role = await guild.roles.fetch(roleId, { force: true }).catch(failed);
     const botMember = guild.members.me;
     if (!role || !botMember || role.managed) return;
     if (role.position >= botMember.roles.highest.position) return;
-    await role.setPermissions(permissions, "Permission Guard revert").catch(() => undefined);
+    const current = role.permissions.bitfield;
+    if ((current & added) === 0n) return;
+    await role.setPermissions(current & ~added, "Permission Guard revert").catch(failed);
   }
 }

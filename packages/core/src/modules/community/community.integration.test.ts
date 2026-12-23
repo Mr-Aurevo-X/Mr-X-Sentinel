@@ -1,4 +1,4 @@
-import { DiscordAPIError, type Client } from "discord.js";
+import { DiscordAPIError, ReactionEmoji, type Client } from "discord.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getOrCreateGuild, prisma } from "@sentinel/database";
 import { GiveawayService } from "./GiveawayService.js";
@@ -62,6 +62,15 @@ describe.skipIf(!process.env.DATABASE_URL)("giveaways, polls and reaction roles"
     }
   });
 
+  it("closes at once when ended early, even if the announcement does not get through", async () => {
+    const { id } = await create(new Date(Date.now() + 3_600_000), ["early"]);
+    send.mockRejectedValueOnce(new Error("ECONNRESET"));
+    await expect(giveaways.end(online, id)).rejects.toThrow("ECONNRESET");
+    expect(await giveaways.enter(id, "late")).toBe(false);
+    await giveaways.tick(online);
+    expect(await prisma.giveaway.findUniqueOrThrow({ where: { id } })).toMatchObject({ ended: true, winnerIds: ["early"] });
+  });
+
   it("gives up announcing after a day", async () => {
     const { id } = await create(new Date(Date.now() - 25 * 3_600_000), ["a"]);
     send.mockRejectedValueOnce(new Error("ECONNRESET"));
@@ -106,6 +115,16 @@ describe.skipIf(!process.env.DATABASE_URL)("giveaways, polls and reaction roles"
     expect((await prisma.poll.findUniqueOrThrow({ where: { id } })).ended).toBe(true);
   });
 
+  it("treats a renamed emoji as the same one", async () => {
+    const reactionRoles = new ReactionRoleService();
+    await reactionRoles.add(guildId, "c1", "renamed", "<:old:55>", "r1");
+    await expect(reactionRoles.add(guildId, "c1", "renamed", "<:new:55>", "r2")).rejects.toThrow(/déjà/);
+    await reactionRoles.add(guildId, "c1", "renamed", "<:new:155>", "r2");
+    await reactionRoles.remove(guildId, "renamed", "<:new:55>");
+    const left = (await reactionRoles.list(guildId)).filter((row) => row.messageId === "renamed");
+    expect(left.map((row) => row.emoji)).toEqual(["<:new:155>"]);
+  });
+
   it.each(["<:party:123>", "<a:party:123>"])("gives the reaction role of %s, even renamed since", async (typed) => {
     const reactionRoles = new ReactionRoleService();
     await reactionRoles.add(guildId, "c1", `m-${typed}`, typed, "r1");
@@ -120,7 +139,7 @@ describe.skipIf(!process.env.DATABASE_URL)("giveaways, polls and reaction roles"
     };
     const react = (id: string) =>
       reactionRoles.handleReaction(
-        { message: { id: `m-${typed}`, guild }, emoji: { id, name: "fiesta" } } as never,
+        { message: { id: `m-${typed}`, guild }, emoji: Reflect.construct(ReactionEmoji, [{ message: { client: online } }, { id, name: "fiesta" }]) } as never,
         { id: "u1", bot: false } as never,
         true,
         online,

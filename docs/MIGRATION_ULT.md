@@ -3,6 +3,8 @@
 ## Usage
 
 ```bash
+pnpm install && pnpm db:generate && pnpm build
+pnpm db:migrate
 pnpm migrate:ult -- --source-url=postgresql://USER:PASS@HOST:5432/ult_db --guild-id=GUILD_ID --dry-run
 pnpm migrate:ult -- --source-url=... --guild-id=...   # import réel
 ```

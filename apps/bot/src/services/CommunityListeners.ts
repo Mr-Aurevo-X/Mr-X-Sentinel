@@ -9,16 +9,16 @@ import {
   type VoiceBasedChannel,
   type VoiceState,
 } from "discord.js";
-import { isTempVoice, isWorthRetrying, rememberTempVoice, runSafely } from "@sentinel/core";
+import { createTurns, isTempVoice, isWorthRetrying, rememberTempVoice, runSafely } from "@sentinel/core";
 import { getGuildConfig, updateGuildConfig, prisma } from "@sentinel/database";
 import { buildSimpleEmbed } from "../ui/embeds.js";
 
 export function registerCommunityListeners(client: Client): void {
   client.on(Events.MessageCreate, async (message) => {
     if (message.author.bot || !message.guild) return;
-    await handleSpamRelay(message);
-    await handleAfkMentions(message);
-    await handleCounting(message);
+    // First and without waiting: this is where the message takes its turn in the counting game.
+    const counted = handleCounting(message);
+    await Promise.all([counted, handleSpamRelay(message).then(() => handleAfkMentions(message))]);
   });
 
   client.on(Events.MessageReactionAdd, async (reaction, user) => {
@@ -101,15 +101,31 @@ async function handleAfkMentions(message: Message): Promise<void> {
   }
 }
 
+const countingTurn = createTurns();
+
+async function isCountingChannel(message: Message): Promise<boolean> {
+  return (await getGuildConfig(message.guild!.id)).counting.channelId === message.channelId;
+}
+
 async function handleCounting(message: Message): Promise<void> {
-  const cfg = await getGuildConfig(message.guild!.id);
-  if (!cfg.counting.channelId || message.channelId !== cfg.counting.channelId) return;
   const content = message.content.trim();
   if (!/^\d+$/.test(content)) {
-    await message.delete().catch(() => undefined);
+    if (await isCountingChannel(message)) await message.delete().catch(() => undefined);
     return;
   }
-  const n = Number(content);
+  const judged = await countingTurn(message.channelId, async () =>
+    (await isCountingChannel(message)) ? judgeNumber(message, Number(content)) : null,
+  );
+  if (!judged) return;
+  await message.react(judged.right ? "✅" : "❌").catch(() => undefined);
+  if (!judged.right && message.channel.isTextBased() && !message.channel.isDMBased()) {
+    await message.channel
+      .send(`Compteur cassé par <@${message.author.id}> ! Record : **${judged.highScore}**. Recommencez à **1**.`)
+      .catch(() => undefined);
+  }
+}
+
+async function judgeNumber(message: Message, n: number): Promise<{ right: boolean; highScore: number }> {
   const authorId = message.author.id;
   let right = false;
   // Judged on the stored number: the next one may be sent before Discord has shown our reaction.
@@ -124,12 +140,7 @@ async function handleCounting(message: Message): Promise<void> {
       },
     };
   });
-  await message.react(right ? "✅" : "❌").catch(() => undefined);
-  if (!right && message.channel.isTextBased() && !message.channel.isDMBased()) {
-    await message.channel
-      .send(`Compteur cassé par <@${authorId}> ! Record : **${counting.highScore}**. Recommencez à **1**.`)
-      .catch(() => undefined);
-  }
+  return { right, highScore: counting.highScore };
 }
 
 async function handleTempVoice(oldState: VoiceState, newState: VoiceState): Promise<void> {

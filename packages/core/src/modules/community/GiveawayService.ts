@@ -74,7 +74,9 @@ export class GiveawayService {
         })
         .catch(async (err: unknown) => {
           if (!isWorthRetrying(err, g.endsAt)) return;
-          await prisma.giveaway.update({ where: { id: giveawayId }, data: { ended: false } });
+          // Due now when it was ended early: tried again within a minute, and closed to newcomers.
+          const endsAt = new Date(Math.min(g.endsAt.getTime(), Date.now()));
+          await prisma.giveaway.update({ where: { id: giveawayId }, data: { ended: false, endsAt } });
           throw err;
         });
     }

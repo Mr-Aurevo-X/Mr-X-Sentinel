@@ -405,3 +405,84 @@ describe("giving a role with dangerous permissions", () => {
     expect(removed).not.toHaveBeenCalled();
   });
 });
+
+describe("editing the permissions of a role", () => {
+  const [KICK, BAN, ADMIN, EMBED] = [1n << 1n, 1n << 2n, 1n << 3n, 1n << 14n];
+  const [G, ROLE, TOP, BOT] = ["200000000000000000", "100000000000000001", "100000000000000005", "300000000000000002"];
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.whitelist.clear();
+    const config = defaultGuildConfig();
+    config.antiNuke.monitorOnly = false;
+    m.config = config;
+  });
+
+  /** Real discord.js objects, in front of a Discord that holds the role and takes 5 ms to answer. */
+  function role(permissions: bigint) {
+    let held = permissions;
+    const data = () => ({ id: ROLE, name: "r", permissions: String(held), position: 1, managed: false });
+    const client = new Client({ intents: [] });
+    client.user = { id: BOT } as Client<true>["user"];
+    const guild = (client.guilds as unknown as { _add(data: unknown): Guild })._add({
+      id: G,
+      owner_id: "owner",
+      roles: [
+        { id: G, name: "@everyone", permissions: "0", position: 0 },
+        { id: TOP, name: "bot", permissions: "8", position: 5 },
+        data(),
+      ],
+      members: [
+        { user: { id: BOT, username: "b", discriminator: "0", avatar: null }, joined_at: "2026-01-01T00:00:00.000Z", roles: [TOP] },
+      ],
+    });
+    vi.spyOn(client.rest, "get").mockImplementation(async () => {
+      await later(5);
+      return data();
+    });
+    const written = vi.spyOn(client.rest, "patch").mockImplementation(async (_route, options) => {
+      await later(5);
+      held = BigInt((options!.body as { permissions: string }).permissions);
+      return data();
+    });
+    new PermissionGuardModule(client).register();
+    const edit = (next: bigint, executorId = "evil") => {
+      const changes = [{ key: "permissions", old: String(held), new: String(next) }];
+      held = next;
+      const entry = { action: AuditLogEvent.RoleUpdate, executorId, targetId: ROLE, changes };
+      client.emit("guildAuditLogEntryCreate", entry as never, guild);
+    };
+    return { edit, written, settled: () => later(60).then(() => held) };
+  }
+
+  it("never gives back what was taken away", async () => {
+    const { edit, written, settled } = role(ADMIN | KICK);
+    edit(KICK | EMBED);
+    expect(await settled()).toBe(KICK | EMBED);
+    expect(written).not.toHaveBeenCalled();
+    expect(m.securityEvent).not.toHaveBeenCalled();
+  });
+
+  it("takes back only the sensitive permissions that were added", async () => {
+    const { edit, settled } = role(BAN | KICK);
+    edit(KICK | ADMIN | EMBED);
+    expect(await settled()).toBe(KICK | EMBED);
+    expect(m.securityEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes back everything when the role is edited twice in a row", async () => {
+    const { edit, settled } = role(EMBED);
+    edit(EMBED | ADMIN);
+    edit(EMBED | ADMIN | BAN);
+    expect(await settled()).toBe(EMBED);
+  });
+
+  it("does not undo the owner who empties the role meanwhile", async () => {
+    m.whitelist.add("owner");
+    const { edit, settled } = role(ADMIN);
+    edit(ADMIN | BAN);
+    edit(0n, "owner");
+    expect(await settled()).toBe(0n);
+  });
+});

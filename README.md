@@ -457,11 +457,11 @@ Mr-X-Sentinel/
 ## Migration depuis Mr-X-Ult (PostgreSQL)
 
 1. Copier l’URL Postgres Ult (lecture seule recommandée).
-2. `pnpm install` puis `pnpm db:migrate` sur la base **Sentinel**.
+2. `pnpm install`, `pnpm db:generate`, `pnpm build`, puis `pnpm db:migrate` sur la base **Sentinel**.
 3. Dry-run :  
    `pnpm migrate:ult -- --source-url=postgresql://USER:PASS@HOST:5432/ult_db --guild-id=VOTRE_GUILD_ID --dry-run`
 4. Import réel (sans `--dry-run`) pour le même `--guild-id`.
-5. Redéployer les commandes : `pnpm db:generate`, `pnpm build`, puis `pnpm --filter @sentinel/bot deploy-commands`
+5. Redéployer les commandes : `pnpm --filter @sentinel/bot deploy-commands`
 
 Données migrées : config guild (`guild_configs`), wallets/XP (`users`), warns (`warnings`). Starboard historique et rappels passés restent hors scope.
 

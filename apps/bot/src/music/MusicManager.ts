@@ -8,7 +8,7 @@ import {
   EmbedBuilder,
 } from "discord.js";
 import { assertSafePlayQuery, customId, BRAND_COLOR } from "@sentinel/shared";
-import { logService, logger, runSafely } from "@sentinel/core";
+import { createTurns, logService, logger, runSafely } from "@sentinel/core";
 import type { Client as DjsClient } from "discord.js";
 
 const LAVALINK_HOST = process.env.LAVALINK_HOST ?? "localhost";
@@ -26,7 +26,8 @@ export class MusicManager {
   private stay247 = new Map<string, boolean>();
   private loopMode = new Map<string, LoopMode>();
   private nodeDown = false;
-  private turns = new Map<string, Promise<unknown>>();
+  /** Two first tracks asked for together would both try to join voice. */
+  private inTurn = createTurns();
 
   /** Call before client.login(): Shoukaku registers its nodes on the clientReady event. */
   init(client: DjsClient): void {
@@ -214,13 +215,6 @@ export class MusicManager {
       .setFooter({ text: `Demandé par ${requesterId}` });
 
     return { embed };
-  }
-
-  /** One at a time per server: two first tracks asked for together would both try to join voice. */
-  private inTurn(guildId: string, task: () => Promise<void>): Promise<void> {
-    const turn = (this.turns.get(guildId) ?? Promise.resolve()).then(task, task);
-    this.turns.set(guildId, turn);
-    return turn;
   }
 
   private async enqueue(voiceChannel: VoiceBasedChannel, track: KazagumoTrack, textChannelId: string): Promise<void> {

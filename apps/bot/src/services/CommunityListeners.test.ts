@@ -7,12 +7,14 @@ type Counting = { channelId: string; nextNumber: number; lastUserId: string | nu
 const m = vi.hoisted(() => ({
   remember: vi.fn(),
   isTemp: vi.fn(),
+  writeLag: [] as number[],
   config: {} as { tempVoice: { hubChannelId: string | null }; counting: Counting; channels: object },
   findMany: vi.fn(),
   update: vi.fn(),
 }));
 vi.mock("@sentinel/core", async (original) => ({
   isWorthRetrying: (await original<typeof import("@sentinel/core")>()).isWorthRetrying,
+  createTurns: (await original<typeof import("@sentinel/core")>()).createTurns,
   rememberTempVoice: m.remember,
   isTempVoice: m.isTemp,
   runSafely: (_label: string, task: () => Promise<unknown>) => void task().catch(() => undefined),
@@ -20,7 +22,7 @@ vi.mock("@sentinel/core", async (original) => ({
 vi.mock("@sentinel/database", () => ({
   getGuildConfig: vi.fn(async () => structuredClone(m.config)),
   updateGuildConfig: vi.fn(async (_id: string, patch: (stored: typeof m.config) => Partial<typeof m.config>) => {
-    await new Promise((resolve) => setTimeout(resolve, 1));
+    await new Promise((resolve) => setTimeout(resolve, m.writeLag.shift() ?? 1));
     Object.assign(m.config, patch(structuredClone(m.config)));
     return structuredClone(m.config);
   }),
@@ -199,6 +201,17 @@ describe("counting game", () => {
     expect(alice.react).toHaveBeenCalledWith("✅");
     expect(bob.react).toHaveBeenCalledWith("✅");
     expect(m.config.counting).toEqual({ channelId: "count", nextNumber: 7, lastUserId: "bob", highScore: 6 });
+  });
+
+  it("judges numbers in the order they were sent, even when the database is slower for the first", async () => {
+    vi.useFakeTimers();
+    const client = new EventEmitter();
+    registerCommunityListeners(client as unknown as Client);
+    m.writeLag = [40, 1, 20];
+    const sent = [say(client, "alice", "5"), say(client, "bob", "6"), say(client, "alice", "7")];
+    await vi.advanceTimersByTimeAsync(1000);
+    for (const message of sent) expect(message.react).toHaveBeenCalledWith("✅");
+    expect(m.config.counting).toMatchObject({ nextNumber: 8, highScore: 7 });
   });
 
   it("starts again after a mistake, keeping the record", async () => {
