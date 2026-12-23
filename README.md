@@ -4,7 +4,7 @@ Plateforme Discord unifiée : sécurité, modération, logs, économie, XP, tick
 
 **Dépôt :** https://github.com/Mr-Aurevo-X/Mr-X-Sentinel
 
-**Prérequis :** Node.js **20 ou 22 LTS** (pas 24+) · pnpm 9.15+ · Docker Desktop (PostgreSQL, Redis, Lavalink)
+**Prérequis :** Node.js **22 LTS** (22.13 ou plus, pas 24+) · pnpm 9.15+ · Docker Desktop (PostgreSQL, Redis, Lavalink)
 
 ## Essais en local (gratuit)
 
@@ -26,14 +26,14 @@ Pour un bot **allumé en permanence**, il te faut **ton** VPS (machine distante 
 
 ---
 
-## Statut : dépôt figé
+## Statut : corrections ponctuelles
 
-Le développement de **cette** version — dépôt [Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche `main`, release **[v2.0.0](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel/releases/tag/v2.0.0)** — est **terminé**. `v1.0.0` est l’ancienne photographie (avant dashboard / ACK / arm).
+Le développement de **cette** version — dépôt [Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche `main`, release **[v2.0.0](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel/releases/tag/v2.0.0)** — est **terminé** : pas de nouvelle fonctionnalité prévue. Des corrections peuvent être publiées sur `main` après cette release. `v1.0.0` est l’ancienne photographie (avant dashboard / ACK / arm).
 
 Le dépôt **reste public et disponible** (pas archivé) : code, docs, release, licence. Chacun clone ou fork, crée **son** appli Discord, et fait tourner **son** bot. Il n’y a pas d’instance officielle à inviter.
 
-- **Maintenance : aucune.** L’auteur ne touchera plus à ce dépôt : pas de correctif, pas de revue de PR, pas de support.
-- **Publication :** ce dépôt est la photographie de ce qui a été publié. La suite se fait uniquement sur les forks.
+- **Maintenance : sans engagement.** L’auteur peut publier des corrections ponctuelles sur `main`, sans promesse ni délai : pas de revue de PR, pas de support.
+- **Évolutions :** les nouvelles fonctionnalités se font sur les forks.
 - **Aucune contribution n’est demandée ni autorisée sur ce dépôt.** Pas de PR, pas de patch, pas d’issue « je propose un fix ». Elles ne seront pas examinées ni mergées.
 - **Forkez comme vous voulez** (Apache-2.0) : copiez, réutilisez, modifiez **de votre côté**. Prenez ce que vous voulez, jetez le reste. Les obligations Apache (conserver la [licence](LICENSE) et les mentions du [`NOTICE`](NOTICE), indiquer vos modifications) s’appliquent **uniquement** aux fichiers que vous redistribuez, pas à ceux que vous retirez. N’envoyez pas de PR ici. Un clin d’œil à l’auteur et à Cursor est bienvenu — ce n’est **pas** obligatoire.
 - Un fork, un binaire recompilé ou une instance tierce n’engagent **que** leur opérateur. En cas de litige, **seul ce dépôt original** fait foi de ce que Mr-Aurevo-X a publié.
@@ -44,7 +44,7 @@ Le dépôt **reste public et disponible** (pas archivé) : code, docs, release, 
 ## Sommaire
 
 - [Essais en local](#essais-en-local-gratuit)
-- [Statut : dépôt figé](#statut--dépôt-figé)
+- [Statut : corrections ponctuelles](#statut--corrections-ponctuelles)
 - [Licence](#licence)
 - [Fonctionnalités](#fonctionnalités)
 - [Prérequis](#prérequis)
@@ -85,7 +85,7 @@ Parité legacy : [`docs/LEGACY_FEATURE_MATRIX.md`](docs/LEGACY_FEATURE_MATRIX.md
 
 ## Prérequis
 
-1. **Node.js 20 ou 22 LTS** — https://nodejs.org/ (CI et Docker utilisent Node 20 ; Node 23+ hors pin `engines`)
+1. **Node.js 22 LTS** (22.13 ou plus) — https://nodejs.org/ (CI et Docker utilisent Node 22 ; Node 23+ hors pin `engines`)
 2. **pnpm 9.15+** — `npm i -g pnpm@9` (recommandé). Alternative : `corepack enable` puis `corepack prepare pnpm@9.15.0 --activate` — Corepack fonctionne seulement sur Node ≤ 24 (retiré de Node 25+)
 3. **Docker Desktop** (Windows/macOS/Linux) — https://docs.docker.com/desktop/
 4. **Application Discord** — crée la tienne sur le [Developer Portal](https://discord.com/developers/applications)
@@ -213,7 +213,7 @@ Le panel (`/guilds/[id]`) couvre toute la config : sécurité, automod, communau
 
 1. Inviter le bot avec le [lien d’invitation](#invitation-permissions-administrateur).
 2. **`/setup`** — logs + quarantaine. La sécurité reste en **surveillance seule**. Active les modules (éco, XP, tickets, fun, musique, communauté) via les boutons.
-3. **`/security whitelist_add`** pour le staff de confiance, puis **`/security arm`**.
+3. **`/security whitelist_add`** pour le staff de confiance, puis **`/security arm`**. Whitelist et anti-nuke sont réservés au propriétaire du serveur, sur Discord comme dans le dashboard.
 4. **`/dashboard`** — lien du panel web (propriétaire du serveur).
 5. **`/fonctionnement`** — guide interactif (réservé au **propriétaire** du serveur).
 6. Si tickets / éco / XP sont activés : `/ticket setup`, `/admin shop_add`, `/levels channel`, `/config welcome`.
@@ -479,7 +479,7 @@ Données migrées : config guild (`guild_configs`), wallets/XP (`users`), warns 
 | Slash commands absentes | `pnpm --filter @sentinel/bot deploy-commands` |
 | Giveaways / reaction roles inactifs | Activer **Guild Message Reactions** dans le Portal Discord |
 | `/owner` refusé | Renseigner `BOT_OWNER_ID` dans `.env` (votre ID utilisateur) |
-| `/music play` ne marche pas | Être en vocal ; Lavalink up (`docker compose ps`) |
+| `/music play` ne marche pas | Être en vocal ; Lavalink up (`docker compose ps`). Après une mise à jour : `docker compose up -d --force-recreate lavalink`. Si seul YouTube échoue : [OAuth ou poToken](https://github.com/lavalink-devs/youtube-source#using-oauth-tokens) dans `lavalink/application.yml` |
 | Dashboard login impossible | `DISCORD_CLIENT_SECRET`, `NEXTAUTH_SECRET`, redirect OAuth |
 
 ---
@@ -516,8 +516,8 @@ Guides : [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md) · [`docs/RUNBOOK.md`](docs/
 
 [Apache License 2.0](LICENSE). Logiciel fourni « tel quel » (AS IS), sans garantie. L’auteur n’héberge pas d’instance officielle et ne collecte aucune donnée provenant des instances d’autrui.
 
-**Maintenance : aucune.** L’auteur ne touchera plus à ce dépôt. Le dépôt reste public pour que chacun récupère le code et fasse tourner **son** instance. La suite se fait uniquement sur les forks.
+**Maintenance : sans engagement.** L’auteur peut publier des corrections ponctuelles, sans promesse ni support. Le dépôt reste public pour que chacun récupère le code et fasse tourner **son** instance. Les évolutions se font sur les forks.
 
-**Forkez comme vous voulez.** Copiez, réutilisez, modifiez **de votre côté**. Prenez ce que vous voulez, jetez le reste. Si vous redistribuez du code Apache, conservez la licence et les mentions du [`NOTICE`](NOTICE), et indiquez vos modifications (Apache-2.0, §4) — uniquement pour les fichiers que vous redistribuez. **Aucune contribution n’est demandée ni autorisée ici** — pas de PR sur cet original. Voir [Statut : dépôt figé](#statut--dépôt-figé).
+**Forkez comme vous voulez.** Copiez, réutilisez, modifiez **de votre côté**. Prenez ce que vous voulez, jetez le reste. Si vous redistribuez du code Apache, conservez la licence et les mentions du [`NOTICE`](NOTICE), et indiquez vos modifications (Apache-2.0, §4) — uniquement pour les fichiers que vous redistribuez. **Aucune contribution n’est demandée ni autorisée ici** — pas de PR sur cet original. Voir [Statut : corrections ponctuelles](#statut--corrections-ponctuelles).
 
 Si ça vous dit, un petit clin d’œil à **[Mr-Aurevo-X](https://github.com/Mr-Aurevo-X)** (et à **[Cursor](https://cursor.com)**) pour le temps passé — bienvenu, **pas obligatoire**. Le dépôt original reste la référence.

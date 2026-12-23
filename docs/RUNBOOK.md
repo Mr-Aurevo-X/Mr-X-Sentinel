@@ -11,7 +11,7 @@ Runbook optionnel pour un déploiement que **tu** héberges : [FakeVPS](https://
 5. Vérifier : `curl -s http://localhost:3000/api/health`
 6. Slash commands : `pnpm --filter @sentinel/bot deploy-commands`
 
-Node **20 ou 22 LTS** pour le déploiement des slash commands hors Docker (pas Node 24+).
+Node **22 LTS** (22.13 ou plus) pour le déploiement des slash commands hors Docker (pas Node 24+).
 
 ## Profils Compose
 
@@ -25,6 +25,12 @@ Node **20 ou 22 LTS** pour le déploiement des slash commands hors Docker (pas N
 ```bash
 git pull
 docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+```
+
+Avec la musique, relancer aussi Lavalink (il ne lit `lavalink/application.yml` qu’au démarrage) :
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env --profile music up -d --force-recreate lavalink
 ```
 
 ## Dépannage rapide

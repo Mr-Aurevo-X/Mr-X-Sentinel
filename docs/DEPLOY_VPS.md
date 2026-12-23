@@ -7,7 +7,7 @@ Ce guide est **optionnel**. Sentinel n’est pas un service hébergé : tu clone
 
 Ce n’est pas le produit Sentinel.
 
-Ubuntu 22.04/24.04. **Node.js 20 ou 22 LTS** si tu lances `deploy-commands` hors Docker.
+Ubuntu 22.04/24.04. **Node.js 22 LTS** (22.13 ou plus) si tu lances `deploy-commands` hors Docker.
 
 ## Profils RAM
 
