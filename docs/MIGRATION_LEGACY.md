@@ -11,7 +11,7 @@ Colonnes reconnues : `user_id` / `userId`, `balance` / `cash`, `bank`, `xp`, `le
 ## Usage
 
 ```bash
-pnpm db:push
+pnpm db:migrate
 pnpm migrate:legacy -- --guild-id=VOTRE_GUILD_ID --bot-db=./chemin/economy.db
 pnpm migrate:legacy -- --guild-id=... --shadow-db=./chemin/shadow.db --dry-run
 ```

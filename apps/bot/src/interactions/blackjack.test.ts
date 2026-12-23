@@ -1,4 +1,4 @@
-import type { ButtonBuilder } from "discord.js";
+import type { ButtonBuilder, EmbedBuilder } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
@@ -18,14 +18,14 @@ vi.mock("@sentinel/core", async (original) => {
   return {
     ...core,
     getRedis: () => redis,
-    economyService: { charge: m.charge },
+    economyService: { charge: m.charge, getOrCreateWallet: async () => ({ cash: 1000 }) },
     funService: Object.assign(new core.FunService(), { applyBet: m.applyBet }),
   };
 });
 
 import { standSession, type BlackjackSession } from "../services/BlackjackSession.js";
 import { buildBlackjackRows } from "../views/BlackjackView.js";
-import { handleBlackjackComponent } from "./hub.js";
+import { handleBlackjackComponent, handleMinijeuComponent } from "./hub.js";
 import type { ComponentCtx } from "./types.js";
 
 function session(over: Partial<BlackjackSession> = {}): BlackjackSession {
@@ -51,6 +51,12 @@ describe("blackjack buttons", () => {
       parsed: { action, extra: "s1" },
     } as unknown as ComponentCtx);
   const deal = (over: Partial<BlackjackSession> = {}) => m.store.set("bj:s1", JSON.stringify(session(over)));
+  const reply = () => {
+    const last = editReply.mock.lastCall![0] as { embeds: EmbedBuilder[]; components: ReturnType<typeof buildBlackjackRows> };
+    return { text: last.embeds[0]!.data.description ?? "", rows: last.components.map((row) => row.toJSON()) };
+  };
+  const shown = () => reply().text;
+  const buttons = () => reply().rows.flatMap((row) => row.components.map((b) => (b as { label?: string }).label));
   const hand = () => JSON.parse(m.store.get("bj:s1")!) as BlackjackSession;
 
   beforeEach(() => {
@@ -70,6 +76,7 @@ describe("blackjack buttons", () => {
   });
 
   it("draws one card when Hit is pressed twice, then goes on", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0); // only aces, never over 21
     deal({ player: [2, 2] });
     await Promise.all([press("hit"), press("hit")]);
     expect(hand().player).toHaveLength(3);
@@ -80,10 +87,20 @@ describe("blackjack buttons", () => {
   it("does not double without the money, and the hand can still be played", async () => {
     deal();
     m.charge.mockRejectedValueOnce(new Error("Pas assez d'argent."));
-    await expect(press("double")).rejects.toThrow(/Pas assez/);
+    await press("double");
+    expect(shown()).toMatch(/10 \+ 10.*Pas assez/s); // the cards stay on screen
     expect(hand()).toEqual(session());
     await press("stand");
     expect(m.applyBet).toHaveBeenCalledWith("g1", "u1", 200, undefined, "blackjack", 0);
+  });
+
+  it("no longer offers Double once a card has been drawn", async () => {
+    deal({ player: [2, 2] });
+    await press("hit");
+    expect(buttons()).toEqual(["Hit", "Stand"]);
+    await press("double"); // an older copy of the button
+    expect(m.charge).not.toHaveBeenCalled();
+    expect(shown()).toMatch(/Double impossible/);
   });
 
   it("can be settled again when the payment failed", async () => {
@@ -110,5 +127,23 @@ describe("blackjack buttons", () => {
       row.components.map((b) => (b as ButtonBuilder).toJSON() as { emoji?: { name?: string } }),
     );
     for (const button of names) expect(button.emoji?.name).toMatch(emoji);
+  });
+});
+
+describe("rock paper scissors", () => {
+  it("gives the stake back on a draw", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0); // stone on both sides
+    m.applyBet.mockResolvedValue(1000);
+    const editReply = vi.fn();
+    await handleMinijeuComponent({
+      interaction: { user: { id: "u1" }, deferred: true, replied: false, editReply },
+      guild: { id: "g1" },
+      parsed: { action: "rps" },
+    } as unknown as ComponentCtx);
+    expect(m.applyBet).toHaveBeenCalledWith("g1", "u1", 0, undefined, "rps", 50);
+    const text = (editReply.mock.lastCall![0] as { embeds: EmbedBuilder[] }).embeds[0]!.data.description;
+    expect(text).toMatch(/Égalité/);
+    expect(text).not.toMatch(/Perte/);
+    vi.restoreAllMocks();
   });
 });

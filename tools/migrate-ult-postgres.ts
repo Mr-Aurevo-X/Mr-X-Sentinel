@@ -6,7 +6,7 @@
  *   pnpm migrate:ult -- --source-url=... --guild-id=... --dry-run
  */
 import pg from "pg";
-import { prisma, getGuildConfig, updateGuildConfig, getOrCreateGuild } from "@sentinel/database";
+import { prisma, getGuildConfig, updateGuildConfig, getOrCreateGuild, nextCaseNumber } from "@sentinel/database";
 
 const { Pool } = pg;
 
@@ -164,11 +164,13 @@ async function main(): Promise<void> {
     });
   }
 
+  let caseNumber = await nextCaseNumber(guildId!);
   for (const w of warnings) {
     await prisma.modCase.create({
       data: {
         guildId,
-        userId: String(w.user_id),
+        caseNumber: caseNumber++,
+        targetId: String(w.user_id),
         moderatorId: String(w.moderator_id),
         type: "WARN",
         reason: w.reason,

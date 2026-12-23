@@ -43,7 +43,12 @@ export const DANGEROUS_PERM_BITS = [
   P.ManageMessages,
 ] as const;
 
-export function hasDangerousPermissions(permString: bigint | string): boolean {
+/** The sensitive permissions among these. */
+export function dangerousPermissions(permString: bigint | string): bigint {
   const perms = BigInt(permString);
-  return DANGEROUS_PERM_BITS.some((bit) => (perms & bit) === bit);
+  return DANGEROUS_PERM_BITS.reduce((found, bit) => found | (perms & bit), 0n);
+}
+
+export function hasDangerousPermissions(permString: bigint | string): boolean {
+  return dangerousPermissions(permString) !== 0n;
 }

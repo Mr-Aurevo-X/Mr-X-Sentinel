@@ -9,12 +9,9 @@ import {
   type VoiceBasedChannel,
   type VoiceState,
 } from "discord.js";
-import { isRefusedByDiscord, isTempVoice, rememberTempVoice, runSafely } from "@sentinel/core";
+import { isTempVoice, isWorthRetrying, rememberTempVoice, runSafely } from "@sentinel/core";
 import { getGuildConfig, updateGuildConfig, prisma } from "@sentinel/database";
 import { buildSimpleEmbed } from "../ui/embeds.js";
-
-/** A reminder that Discord cannot deliver is tried again for a day. */
-const REMINDER_GIVE_UP_MS = 24 * 3_600_000;
 
 export function registerCommunityListeners(client: Client): void {
   client.on(Events.MessageCreate, async (message) => {
@@ -113,34 +110,26 @@ async function handleCounting(message: Message): Promise<void> {
     return;
   }
   const n = Number(content);
-  if (message.author.id === cfg.counting.lastUserId || n !== cfg.counting.nextNumber) {
-    await message.react("❌").catch(() => undefined);
-    const high = Math.max(cfg.counting.highScore, cfg.counting.nextNumber - 1);
-    await updateGuildConfig(message.guild!.id, {
+  const authorId = message.author.id;
+  let right = false;
+  // Judged on the stored number: the next one may be sent before Discord has shown our reaction.
+  const { counting } = await updateGuildConfig(message.guild!.id, ({ counting: stored }) => {
+    right = authorId !== stored.lastUserId && n === stored.nextNumber;
+    return {
       counting: {
-        ...cfg.counting,
-        nextNumber: 1,
-        lastUserId: null,
-        highScore: high,
+        ...stored,
+        nextNumber: right ? n + 1 : 1,
+        lastUserId: right ? authorId : null,
+        highScore: Math.max(stored.highScore, right ? n : stored.nextNumber - 1),
       },
-    });
-    if (message.channel.isTextBased() && !message.channel.isDMBased()) {
-      await message.channel
-        .send(`Compteur cassé par <@${message.author.id}> ! Record : **${high}**. Recommencez à **1**.`)
-        .catch(() => undefined);
-    }
-    return;
-  }
-  await message.react("✅").catch(() => undefined);
-  const next = n + 1;
-  await updateGuildConfig(message.guild!.id, {
-    counting: {
-      ...cfg.counting,
-      nextNumber: next,
-      lastUserId: message.author.id,
-      highScore: Math.max(cfg.counting.highScore, n),
-    },
+    };
   });
+  await message.react(right ? "✅" : "❌").catch(() => undefined);
+  if (!right && message.channel.isTextBased() && !message.channel.isDMBased()) {
+    await message.channel
+      .send(`Compteur cassé par <@${authorId}> ! Record : **${counting.highScore}**. Recommencez à **1**.`)
+      .catch(() => undefined);
+  }
 }
 
 async function handleTempVoice(oldState: VoiceState, newState: VoiceState): Promise<void> {
@@ -148,10 +137,9 @@ async function handleTempVoice(oldState: VoiceState, newState: VoiceState): Prom
   if (!guild) return;
   const cfg = await getGuildConfig(guild.id);
   const hubId = cfg.tempVoice.hubChannelId;
-  if (!hubId) return;
 
   // Create temp VC when joining hub
-  if (newState.channelId === hubId && newState.member && !newState.member.user.bot) {
+  if (hubId && newState.channelId === hubId && newState.member && !newState.member.user.bot) {
     const parent = newState.channel?.parentId ?? undefined;
     const created = await guild.channels
       .create({
@@ -180,7 +168,7 @@ async function handleTempVoice(oldState: VoiceState, newState: VoiceState): Prom
     }
   }
 
-  // Delete empty temp VCs
+  // Delete empty temp VCs, also those still open after /tempvc off
   const leftId = oldState.channelId;
   const left = oldState.channel;
   if (!leftId || !left || leftId === hubId || left.members.size > 0) return;
@@ -271,7 +259,7 @@ export async function tickReminders(client: Client): Promise<void> {
           });
         }
       } catch (err) {
-        if (!isRefusedByDiscord(err) && Date.now() - r.dueAt.getTime() < REMINDER_GIVE_UP_MS) continue;
+        if (isWorthRetrying(err, r.dueAt)) continue;
       }
       await prisma.reminder.update({ where: { id: r.id }, data: { done: true } });
     }

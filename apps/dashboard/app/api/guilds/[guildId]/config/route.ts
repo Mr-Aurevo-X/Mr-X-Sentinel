@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { assertCanManageGuild, loadManagedGuild, ownerRequired } from "@/lib/auth";
+import { withoutBotData } from "@/lib/bot-data";
 import { changesOwnerOnlySettings } from "@/lib/owner-only";
 import { updateGuildConfig, getGuildConfig, invalidateGuildConfigCache } from "@sentinel/database";
 import { guildConfigSchema, type GuildConfig } from "@sentinel/shared";
@@ -46,7 +47,7 @@ export async function PATCH(
   const patch = Object.fromEntries(
     Object.entries(parsed.data).filter(([key]) => key in body),
   ) as Partial<GuildConfig>;
-  const config = await updateGuildConfig(guildId, patch);
+  const config = await updateGuildConfig(guildId, (stored) => withoutBotData(stored, patch));
 
   try {
     await getSharedRedis().publish(`mrx:config:${guildId}`, Date.now().toString());

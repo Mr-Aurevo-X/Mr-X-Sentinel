@@ -119,6 +119,8 @@ export class MusicManager {
     // On repeat, Kazagumo would start the same track again.
     if (player.queue.current && player.loop === "track") player.setLoop("none");
     player.skip();
+    // Lavalink resumes when the track changes, Kazagumo does not notice.
+    player.paused = false;
   }
 
   setLoop(guildId: string, mode: LoopMode): void {
@@ -244,14 +246,16 @@ export class MusicManager {
       await player.setVoiceChannel(voiceChannel.id);
     }
 
+    // Not player.playing: it turns false when the bot changes voice channel, although the track goes on.
+    const idle = !player.queue.current;
     player.queue.add(track);
-    if (!player.playing && !player.paused) {
-      try {
-        await player.play();
-      } catch (err) {
-        if (isNew) await this.dropPlayer(player);
-        throw err;
-      }
+    if (!idle) return;
+    try {
+      await player.play();
+    } catch (err) {
+      player.queue.current = null;
+      if (isNew) await this.dropPlayer(player);
+      throw err;
     }
   }
 }

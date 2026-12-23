@@ -2,7 +2,7 @@ import { prisma } from "@sentinel/database";
 import type { Client, TextChannel } from "discord.js";
 import { COLORS } from "@sentinel/shared";
 import { logger } from "../../logger.js";
-import { fetchChannelIfAny } from "../../services/discordErrors.js";
+import { fetchChannelIfAny, isWorthRetrying } from "../../services/discordErrors.js";
 
 export class PollService {
   async create(
@@ -66,12 +66,17 @@ export class PollService {
   async close(client: Client, pollId: string): Promise<void> {
     const poll = await prisma.poll.findUnique({ where: { id: pollId } });
     if (!poll || poll.ended) return;
+    const retry = (err: unknown) => isWorthRetrying(err, poll.endsAt ?? new Date());
     const channel = await fetchChannelIfAny(client, poll.channelId);
-    await prisma.poll.update({ where: { id: poll.id }, data: { ended: true } });
-
-    if (!channel?.isTextBased() || !("messages" in channel)) return;
-    const message = await channel.messages.fetch(poll.messageId).catch(() => null);
-    if (!message) return;
+    const message =
+      channel?.isTextBased() && "messages" in channel
+        ? await channel.messages.fetch(poll.messageId).catch((err: unknown) => {
+            if (retry(err)) throw err;
+            return null;
+          })
+        : null;
+    const { count } = await prisma.poll.updateMany({ where: { id: poll.id, ended: false }, data: { ended: true } });
+    if (count === 0 || !message) return;
 
     const options = poll.options as string[];
     const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
@@ -93,7 +98,11 @@ export class PollService {
           },
         ],
       })
-      .catch(() => undefined);
+      .catch(async (err: unknown) => {
+        if (!retry(err)) return;
+        await prisma.poll.update({ where: { id: poll.id }, data: { ended: false } });
+        throw err;
+      });
     await message.reactions.removeAll().catch(() => undefined);
   }
 }

@@ -21,7 +21,8 @@ vi.mock("@sentinel/database", () => ({
   invalidateGuildConfigCache: () => {
     m.cached = null;
   },
-  updateGuildConfig: m.update,
+  updateGuildConfig: async (id: string, patch: (stored: GuildConfig) => Partial<GuildConfig>) =>
+    m.update(id, patch(structuredClone(m.stored))),
   prisma: {
     whitelistEntry: {
       upsert: m.upsert,
@@ -102,6 +103,17 @@ describe("owner-only settings", () => {
     m.cached.antiNuke.monitorOnly = true;
     await patch({ locale: "en" });
     expect(m.update).toHaveBeenCalledWith(expect.any(String), { locale: "en" });
+  });
+
+  it("a save from a page opened earlier keeps the counter and the birthdays the bot stored since", async () => {
+    const page = structuredClone(m.stored);
+    m.stored.counting = { channelId: "c", nextNumber: 21, lastUserId: "z", highScore: 20 };
+    m.stored.birthday.entries = { alice: "12-25" };
+    await patch({ counting: { ...page.counting, channelId: "d" }, birthday: page.birthday });
+    expect(m.update).toHaveBeenCalledWith(expect.any(String), {
+      counting: { channelId: "d", nextNumber: 21, lastUserId: "z", highScore: 20 },
+      birthday: m.stored.birthday,
+    });
   });
 
   it("only the owner edits the whitelist", async () => {

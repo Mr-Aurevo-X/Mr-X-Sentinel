@@ -91,6 +91,15 @@ describe("MusicManager", () => {
     expect(player.destroy).toHaveBeenCalledTimes(1);
   });
 
+  it("is no longer paused after a skip: Lavalink resumes by itself", () => {
+    manager.init(fakeClient());
+    const player = { guildId: "g1", loop: "none", paused: true, queue: { current: {} }, skip: vi.fn() };
+    manager.kazagumo!.players.set("g1", player as never);
+    manager.skip("g1");
+    expect(player.skip).toHaveBeenCalledTimes(1);
+    expect(player.paused).toBe(false);
+  });
+
   it("skips to the next track even when the current one is on repeat, and stays on repeat", () => {
     manager.init(fakeClient());
     const lavalink = Object.assign(new EventEmitter(), {
@@ -155,6 +164,10 @@ describe("MusicManager.play", () => {
   const track = { title: "Song", uri: "https://example.com" };
 
   function fakePlayer(over: Record<string, unknown> = {}) {
+    const queue = {
+      current: null as unknown,
+      add: vi.fn((added: unknown) => void (queue.current ??= added)),
+    };
     return {
       guildId: "g1",
       voiceId: "v1",
@@ -163,7 +176,7 @@ describe("MusicManager.play", () => {
       setLoop: vi.fn(),
       play: vi.fn(async () => undefined),
       destroy: vi.fn(async () => undefined),
-      queue: { add: vi.fn() },
+      queue,
       ...over,
     };
   }
@@ -218,9 +231,11 @@ describe("MusicManager.play", () => {
     expect(created.destroy).toHaveBeenCalledTimes(1);
   });
 
-  it("only queues while another track is playing or paused", async () => {
-    for (const state of [{ playing: true }, { paused: true }]) {
+  // "playing" is false after the bot changed voice channel, although the track goes on.
+  it("only queues while there is a current track", async () => {
+    for (const state of [{ playing: true }, { paused: true }, { playing: false }]) {
       const existing = fakePlayer(state);
+      existing.queue.current = { title: "Current" };
       const { create, play } = setup({ existing });
       await play();
       expect(existing.queue.add).toHaveBeenCalledWith(track);
@@ -229,9 +244,24 @@ describe("MusicManager.play", () => {
     }
   });
 
+  it("starts at once when nothing is left, whatever the flags say", async () => {
+    const existing = fakePlayer({ paused: true });
+    const { play } = setup({ existing });
+    await play();
+    expect(existing.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not block the next track behind one that cannot start", async () => {
+    const existing = fakePlayer();
+    existing.play.mockRejectedValueOnce(new Error("400"));
+    const { play } = setup({ existing });
+    await expect(play()).rejects.toThrow("400");
+    await play();
+    expect(existing.play).toHaveBeenCalledTimes(2);
+  });
+
   it("joins voice once when two first tracks are asked for together", async () => {
     const created = fakePlayer();
-    created.play.mockImplementation(async () => void Object.assign(created, { playing: true }));
     const { create, play } = setup({ created });
     create.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5)); // time taken to join voice

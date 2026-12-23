@@ -2,7 +2,7 @@ import { prisma } from "@sentinel/database";
 import type { Client, TextChannel } from "discord.js";
 import { COLORS } from "@sentinel/shared";
 import { logger } from "../../logger.js";
-import { fetchChannelIfAny } from "../../services/discordErrors.js";
+import { fetchChannelIfAny, isWorthRetrying } from "../../services/discordErrors.js";
 
 export class GiveawayService {
   async create(channel: TextChannel, creatorId: string, prize: string, durationHours: number, winners = 1) {
@@ -48,8 +48,10 @@ export class GiveawayService {
     if (!g || g.ended) return null;
     const ch = await fetchChannelIfAny(client, g.channelId);
     const entries = [...new Set((g.entries as string[]) ?? [])];
-    const winnerIds: string[] = [];
-    while (entries.length > 0 && winnerIds.length < Math.max(1, g.winners)) {
+    // Already drawn when an earlier announcement did not get through.
+    const winnerIds = [...((g.winnerIds as string[]) ?? [])];
+    const drawn = winnerIds.length > 0;
+    while (!drawn && entries.length > 0 && winnerIds.length < Math.max(1, g.winners)) {
       winnerIds.push(...entries.splice(Math.floor(Math.random() * entries.length), 1));
     }
     const { count } = await prisma.giveaway.updateMany({
@@ -70,7 +72,11 @@ export class GiveawayService {
             },
           ],
         })
-        .catch(() => undefined);
+        .catch(async (err: unknown) => {
+          if (!isWorthRetrying(err, g.endsAt)) return;
+          await prisma.giveaway.update({ where: { id: giveawayId }, data: { ended: false } });
+          throw err;
+        });
     }
     return winnerIds;
   }

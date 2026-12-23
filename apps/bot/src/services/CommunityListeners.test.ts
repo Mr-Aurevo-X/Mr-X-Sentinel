@@ -2,27 +2,39 @@ import { EventEmitter } from "node:events";
 import { DiscordAPIError, type Client } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+type Counting = { channelId: string; nextNumber: number; lastUserId: string | null; highScore: number };
+
 const m = vi.hoisted(() => ({
   remember: vi.fn(),
   isTemp: vi.fn(),
+  config: {} as { tempVoice: { hubChannelId: string | null }; counting: Counting; channels: object },
   findMany: vi.fn(),
   update: vi.fn(),
 }));
 vi.mock("@sentinel/core", async (original) => ({
-  isRefusedByDiscord: (await original<typeof import("@sentinel/core")>()).isRefusedByDiscord,
+  isWorthRetrying: (await original<typeof import("@sentinel/core")>()).isWorthRetrying,
   rememberTempVoice: m.remember,
   isTempVoice: m.isTemp,
   runSafely: (_label: string, task: () => Promise<unknown>) => void task().catch(() => undefined),
 }));
 vi.mock("@sentinel/database", () => ({
-  getGuildConfig: vi.fn().mockResolvedValue({ tempVoice: { hubChannelId: "hub" } }),
-  updateGuildConfig: vi.fn(),
-  prisma: { reminder: { findMany: m.findMany, update: m.update } },
+  getGuildConfig: vi.fn(async () => structuredClone(m.config)),
+  updateGuildConfig: vi.fn(async (_id: string, patch: (stored: typeof m.config) => Partial<typeof m.config>) => {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    Object.assign(m.config, patch(structuredClone(m.config)));
+    return structuredClone(m.config);
+  }),
+  prisma: { afkStatus: { findUnique: async () => null }, reminder: { findMany: m.findMany, update: m.update } },
 }));
 
 import { registerCommunityListeners, tickReminders } from "./CommunityListeners.js";
 
 beforeEach(() => {
+  m.config = {
+    tempVoice: { hubChannelId: "hub" },
+    channels: {},
+    counting: { channelId: "count", nextNumber: 5, lastUserId: null, highScore: 4 },
+  };
   m.remember.mockResolvedValue(undefined);
   m.isTemp.mockResolvedValue(false);
   m.update.mockResolvedValue({});
@@ -76,6 +88,14 @@ describe("temporary voice channels", () => {
     expect(temp.delete).toHaveBeenCalledTimes(1);
     expect(busy.delete).not.toHaveBeenCalled();
     expect(normal.delete).not.toHaveBeenCalled();
+  });
+
+  it("are still removed after /tempvc off", async () => {
+    m.config.tempVoice.hubChannelId = null;
+    m.isTemp.mockResolvedValue(true);
+    const channel = leave("vc1", 0);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(channel.delete).toHaveBeenCalledTimes(1);
   });
 
   it("left empty while the bot was off are removed at start", async () => {
@@ -150,5 +170,45 @@ describe("reminders", () => {
   it("are left to the shard that runs the server", async () => {
     await tick(channel(async () => undefined).fetch);
     expect(m.findMany.mock.calls[0]![0].where.guildId).toEqual({ in: ["g1"] });
+  });
+});
+
+describe("counting game", () => {
+  const say = (client: EventEmitter, author: string, content: string) => {
+    const message = {
+      author: { id: author, bot: false },
+      guild: { id: "g1" },
+      channelId: "count",
+      content,
+      mentions: { users: new Map() },
+      channel: { isTextBased: () => true, isDMBased: () => false, send: vi.fn().mockResolvedValue(undefined) },
+      react: vi.fn(() => new Promise((resolve) => setTimeout(resolve, 300))), // Discord takes its time
+    };
+    client.emit("messageCreate", message);
+    return message;
+  };
+
+  it("accepts the next number while the previous one is still being ticked", async () => {
+    vi.useFakeTimers();
+    const client = new EventEmitter();
+    registerCommunityListeners(client as unknown as Client);
+    const alice = say(client, "alice", "5");
+    await vi.advanceTimersByTimeAsync(50);
+    const bob = say(client, "bob", "6");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(alice.react).toHaveBeenCalledWith("✅");
+    expect(bob.react).toHaveBeenCalledWith("✅");
+    expect(m.config.counting).toEqual({ channelId: "count", nextNumber: 7, lastUserId: "bob", highScore: 6 });
+  });
+
+  it("starts again after a mistake, keeping the record", async () => {
+    vi.useFakeTimers();
+    const client = new EventEmitter();
+    registerCommunityListeners(client as unknown as Client);
+    const wrong = say(client, "bob", "9");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(wrong.react).toHaveBeenCalledWith("❌");
+    expect(wrong.channel.send).toHaveBeenCalledWith(expect.stringContaining("Record : **4**"));
+    expect(m.config.counting).toEqual({ channelId: "count", nextNumber: 1, lastUserId: null, highScore: 4 });
   });
 });

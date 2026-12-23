@@ -25,7 +25,8 @@ export class ReactionRoleService {
   ) {
     if (user.bot || !reaction.message.guild) return;
     const messageId = reaction.message.id;
-    const emoji = reaction.emoji.id ? `<:${reaction.emoji.name}:${reaction.emoji.id}>` : reaction.emoji.name ?? "";
+    // Stored as typed: <:name:id>, or <a:name:id> when animated, with the name the emoji had then.
+    const emoji = reaction.emoji.id ? { endsWith: `:${reaction.emoji.id}>` } : (reaction.emoji.name ?? "");
     const row = await prisma.reactionRole.findFirst({
       where: { guildId: reaction.message.guild.id, messageId, emoji },
     });

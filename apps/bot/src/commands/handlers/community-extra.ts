@@ -9,33 +9,31 @@ export async function handleBirthday(
 ): Promise<CommandReply> {
   const sub = interaction.options.getSubcommand();
   const guildId = interaction.guild!.id;
-  const cfg = await getGuildConfig(guildId);
 
   if (sub === "set") {
     const day = interaction.options.getInteger("day", true);
     const month = interaction.options.getInteger("month", true);
     const stamp = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    await updateGuildConfig(guildId, {
-      birthday: {
-        ...cfg.birthday,
-        entries: { ...cfg.birthday.entries, [interaction.user.id]: stamp },
-      },
-    });
-    return { embeds: [successEmbed("Anniversaire", `EnregistrÈ : **${stamp}** (MM-JJ).`)] };
+    await updateGuildConfig(guildId, ({ birthday }) => ({
+      birthday: { ...birthday, entries: { ...birthday.entries, [interaction.user.id]: stamp } },
+    }));
+    return { embeds: [successEmbed("Anniversaire", `Enregistr√© : **${stamp}** (MM-JJ).`)] };
   }
   if (sub === "remove") {
-    const entries = { ...cfg.birthday.entries };
-    delete entries[interaction.user.id];
-    await updateGuildConfig(guildId, { birthday: { ...cfg.birthday, entries } });
-    return { embeds: [successEmbed("Anniversaire", "SupprimÈ.")] };
+    await updateGuildConfig(guildId, ({ birthday }) => {
+      const entries = { ...birthday.entries };
+      delete entries[interaction.user.id];
+      return { birthday: { ...birthday, entries } };
+    });
+    return { embeds: [successEmbed("Anniversaire", "Supprim√©.")] };
   }
   if (sub === "channel") {
     const member = interaction.member as GuildMember;
     if (!member.permissions.has("Administrator")) throw new Error("Admin requis.");
     const channel = interaction.options.getChannel("channel", true);
-    await updateGuildConfig(guildId, {
-      birthday: { ...cfg.birthday, channelId: channel.id },
-    });
+    await updateGuildConfig(guildId, ({ birthday }) => ({
+      birthday: { ...birthday, channelId: channel.id },
+    }));
     return { embeds: [successEmbed("Anniversaire", `Salon : <#${channel.id}>.`)] };
   }
   throw new Error("Sous-commande inconnue.");
@@ -58,14 +56,14 @@ export async function handleTempVc(
       embeds: [
         successEmbed(
           "Temp VC",
-          `Hub : <#${channel.id}>. Rejoindre ce salon crÈe un vocal temporaire.`,
+          `Hub : <#${channel.id}>. Rejoindre ce salon cr√©e un vocal temporaire.`,
         ),
       ],
     };
   }
   if (sub === "off") {
     await updateGuildConfig(guildId, { tempVoice: { hubChannelId: null } });
-    return { embeds: [successEmbed("Temp VC", "DÈsactivÈ.")] };
+    return { embeds: [successEmbed("Temp VC", "D√©sactiv√©.")] };
   }
   throw new Error("Sous-commande inconnue.");
 }
@@ -75,16 +73,16 @@ export async function handleCounting(
 ): Promise<CommandReply> {
   const sub = interaction.options.getSubcommand();
   const guildId = interaction.guild!.id;
-  const cfg = await getGuildConfig(guildId);
 
   if (sub === "status") {
+    const cfg = await getGuildConfig(guildId);
     return {
       embeds: [
         buildSimpleEmbed(
           "Compteur",
           cfg.counting.channelId
             ? `Salon <#${cfg.counting.channelId}>\nProchain : **${cfg.counting.nextNumber}**\nRecord : **${cfg.counting.highScore}**`
-            : "Non configurÈ (`/counting setup`).",
+            : "Non configur√© (`/counting setup`).",
         ),
       ],
     };
@@ -95,23 +93,18 @@ export async function handleCounting(
 
   if (sub === "setup") {
     const channel = interaction.options.getChannel("channel", true);
-    await updateGuildConfig(guildId, {
-      counting: {
-        channelId: channel.id,
-        nextNumber: 1,
-        lastUserId: null,
-        highScore: cfg.counting.highScore,
-      },
-    });
+    await updateGuildConfig(guildId, ({ counting }) => ({
+      counting: { channelId: channel.id, nextNumber: 1, lastUserId: null, highScore: counting.highScore },
+    }));
     return {
-      embeds: [successEmbed("Compteur", `Salon <#${channel.id}> ? commencez ? **1**.`)],
+      embeds: [successEmbed("Compteur", `Salon <#${channel.id}> ‚Äî commencez √† **1**.`)],
     };
   }
   if (sub === "off") {
-    await updateGuildConfig(guildId, {
-      counting: { channelId: null, nextNumber: 1, lastUserId: null, highScore: cfg.counting.highScore },
-    });
-    return { embeds: [successEmbed("Compteur", "DÈsactivÈ.")] };
+    await updateGuildConfig(guildId, ({ counting }) => ({
+      counting: { channelId: null, nextNumber: 1, lastUserId: null, highScore: counting.highScore },
+    }));
+    return { embeds: [successEmbed("Compteur", "D√©sactiv√©.")] };
   }
   throw new Error("Sous-commande inconnue.");
 }

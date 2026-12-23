@@ -1,7 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { customId } from "@sentinel/shared";
 
-export function buildBlackjackRows(sessionId: string): ActionRowBuilder<ButtonBuilder>[] {
+export function buildBlackjackRows(sessionId: string, canDouble = true): ActionRowBuilder<ButtonBuilder>[] {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
@@ -14,11 +14,15 @@ export function buildBlackjackRows(sessionId: string): ActionRowBuilder<ButtonBu
         .setLabel("Stand")
         .setEmoji("✋")
         .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(customId("bj", "double", sessionId))
-        .setLabel("Double")
-        .setEmoji("✖️")
-        .setStyle(ButtonStyle.Success),
+      ...(canDouble
+        ? [
+            new ButtonBuilder()
+              .setCustomId(customId("bj", "double", sessionId))
+              .setLabel("Double")
+              .setEmoji("✖️")
+              .setStyle(ButtonStyle.Success),
+          ]
+        : []),
     ),
   ];
 }

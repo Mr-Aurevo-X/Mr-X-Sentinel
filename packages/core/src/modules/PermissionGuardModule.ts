@@ -1,5 +1,5 @@
 import { AuditLogEvent, type Client, type Guild, type GuildAuditLogsEntry, type Role } from "discord.js";
-import { hasDangerousPermissions } from "@sentinel/shared";
+import { dangerousPermissions, hasDangerousPermissions } from "@sentinel/shared";
 import { getGuildConfig, getGuildSetupComplete, isWhitelisted, prisma } from "@sentinel/database";
 import { logger } from "../logger.js";
 import { runSafely } from "../runSafely.js";
@@ -41,12 +41,15 @@ export class PermissionGuardModule {
 
     for (const change of entry.changes ?? []) {
       if (change.key !== "permissions" || !change.new) continue;
-      if (!hasDangerousPermissions(String(change.new))) continue;
+      const next = BigInt(String(change.new));
+      // Only what was added: writing the old permissions back would return those someone just took away.
+      const added = dangerousPermissions(next & ~BigInt(String(change.old ?? 0)));
+      if (added === 0n) continue;
 
       await this.record(guild, entry, armed, { permissions: String(change.new) });
 
       if (armed && entry.targetId && change.old != null) {
-        await this.revertRolePermissions(guild, entry.targetId, String(change.old));
+        await this.setRolePermissions(guild, entry.targetId, next & ~added);
       }
     }
   }
@@ -117,11 +120,11 @@ export class PermissionGuardModule {
     });
   }
 
-  private async revertRolePermissions(guild: Guild, roleId: string, oldPermissions: string): Promise<void> {
+  private async setRolePermissions(guild: Guild, roleId: string, permissions: bigint): Promise<void> {
     const role = guild.roles.cache.get(roleId) ?? (await guild.roles.fetch(roleId).catch(() => null));
     const botMember = guild.members.me;
     if (!role || !botMember || role.managed) return;
     if (role.position >= botMember.roles.highest.position) return;
-    await role.setPermissions(BigInt(oldPermissions), "Permission Guard revert").catch(() => undefined);
+    await role.setPermissions(permissions, "Permission Guard revert").catch(() => undefined);
   }
 }

@@ -21,8 +21,8 @@
     "test": "pnpm --filter @sentinel/shared build && pnpm --filter @sentinel/database test && pnpm --filter @sentinel/core test && pnpm --filter @sentinel/shared test && pnpm --filter @sentinel/bot test && pnpm --filter @sentinel/dashboard test",
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm run build:ci",
     "verify:smoke": "tsx tools/verify-smoke.ts",
-    "migrate:legacy": "tsx tools/migrate-legacy-sqlite.ts",
-    "migrate:ult": "tsx tools/migrate-ult-postgres.ts",
+    "migrate:legacy": "tsx --env-file-if-exists=.env tools/migrate-legacy-sqlite.ts",
+    "migrate:ult": "tsx --env-file-if-exists=.env tools/migrate-ult-postgres.ts",
     "test:integration": "pnpm --filter @sentinel/database test:integration && pnpm --filter @sentinel/core test:integration",
     "verify:discord": "tsx tools/discord-smoke.ts"
   },

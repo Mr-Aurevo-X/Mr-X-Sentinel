@@ -51,9 +51,13 @@ export async function getGuildConfig(guildId: string): Promise<GuildConfig> {
   return parsed;
 }
 
+/**
+ * Give a function when the new value depends on the stored one (counters, lists): it is called with
+ * what is in the database, while nobody else can write.
+ */
 export async function updateGuildConfig(
   guildId: string,
-  patch: Partial<GuildConfig>,
+  patch: Partial<GuildConfig> | ((stored: GuildConfig) => Partial<GuildConfig>),
 ): Promise<GuildConfig> {
   await getOrCreateGuild(guildId);
   // Every setting lives in one JSON column: without the lock, two writes at once would each put back
@@ -61,7 +65,8 @@ export async function updateGuildConfig(
   const merged = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM "Guild" WHERE id = ${guildId} FOR UPDATE`;
     const row = await tx.guild.findUniqueOrThrow({ where: { id: guildId }, select: { config: true } });
-    const next = parseGuildConfig({ ...parseGuildConfig(row.config), ...patch });
+    const stored = parseGuildConfig(row.config);
+    const next = parseGuildConfig({ ...stored, ...(typeof patch === "function" ? patch(stored) : patch) });
     await tx.guild.update({ where: { id: guildId }, data: { config: next as object } });
     return next;
   });

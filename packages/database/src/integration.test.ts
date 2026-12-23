@@ -62,6 +62,15 @@ describe.skipIf(!runIntegration)("database integration", () => {
     }
   });
 
+  it("can compute a patch from what is stored, one writer at a time", async () => {
+    const birthday = (id: string) =>
+      updateGuildConfig(guildId, ({ birthday }) => ({
+        birthday: { ...birthday, entries: { ...birthday.entries, [id]: "12-25" } },
+      }));
+    await Promise.all(["a", "b", "c", "d", "e"].map(birthday));
+    expect(Object.keys((await getGuildConfig(guildId)).birthday.entries).sort()).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
   it("sees the patch on the next getGuildConfig after update", async () => {
     await updateGuildConfig(guildId, { locale: "en" });
     const cfg = await getGuildConfig(guildId);

@@ -39,8 +39,9 @@ import {
   standSession,
   startBlackjackSession,
   unlockBlackjackSession,
+  type BlackjackSession,
 } from "../services/BlackjackSession.js";
-import { ackComponent, editComponent } from "../commands/ack.js";
+import { ackComponent, editComponent, isInfraUnavailableError } from "../commands/ack.js";
 import type { ComponentCtx, ComponentHandler } from "./types.js";
 
 const PER_PAGE = 10;
@@ -233,7 +234,7 @@ export const handleMinijeuComponent: ComponentHandler = async ({ interaction, cl
       (player === "pierre" && bot === "ciseaux") ||
       (player === "feuille" && bot === "pierre") ||
       (player === "ciseaux" && bot === "feuille");
-    const payout = win ? MINIJEU_BET : -MINIJEU_BET;
+    const payout = player === bot ? 0 : win ? MINIJEU_BET : -MINIJEU_BET;
     const bal = await funService.applyBet(guild.id, interaction.user.id, payout, client, "rps", MINIJEU_BET);
     await interaction.editReply({
       embeds: [buildFunResultEmbed("RPS", `Toi : **${player}** · Bot : **${bot}**`, payout, bal, win)],
@@ -296,12 +297,31 @@ async function playBlackjack({ interaction, client, guild, parsed }: ComponentCt
     }
     await interaction.editReply({
       embeds: [buildBlackjackEmbed(s.player, sessionPlayerTotal(s), s.dealer[0]!, s.bet)],
-      components: buildBlackjackRows(s.id),
+      components: buildBlackjackRows(s.id, false),
     });
     return false;
   }
   if (parsed.action === "double") {
-    const s = await doubleSession(session);
+    let s: BlackjackSession;
+    try {
+      s = await doubleSession(session);
+    } catch (err) {
+      if (isInfraUnavailableError(err) || !(err instanceof Error)) throw err;
+      // Refused: the player still has to choose, with their cards in sight.
+      await interaction.editReply({
+        embeds: [
+          buildBlackjackEmbed(
+            session.player,
+            sessionPlayerTotal(session),
+            session.dealer[0]!,
+            session.bet,
+            `⚠️ ${err.message}`,
+          ),
+        ],
+        components: buildBlackjackRows(session.id, session.player.length === 2),
+      });
+      return false;
+    }
     const { session: fin, payout, win, push } = await standSession(s);
     const settlement = blackjackSettlement(s.bet, win && !push, push);
     const bal = await funService.applyBet(guild.id, s.userId, settlement, client, "blackjack", 0);
@@ -329,7 +349,7 @@ async function playBlackjack({ interaction, client, guild, parsed }: ComponentCt
       embeds: [
         buildFunResultEmbed(
           "Blackjack",
-          `Croupier **${sessionDealerTotal(s)}**${push ? " — égalité" : ""}`,
+          `Croupier **${sessionDealerTotal(s)}**`,
           payout,
           bal,
           win && !push,

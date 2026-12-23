@@ -315,10 +315,11 @@ export function buildFunResultEmbed(
   balance: number,
   win: boolean,
 ): EmbedBuilder {
+  const outcome = payout === 0 ? "**Égalité** : mise rendue" : `${win ? "Gain" : "Perte"} : **${formatMoney(Math.abs(payout))}**`;
   return baseEmbed({
     title: `${EMOJI.gamble} ${game}`,
-    description: `${resultText}\n\n${win ? "Gain" : "Perte"} : **${formatMoney(Math.abs(payout))}**\nSolde : **${formatMoney(balance)}**`,
-    color: win ? COLORS.success : COLORS.error,
+    description: `${resultText}\n\n${outcome}\nSolde : **${formatMoney(balance)}**`,
+    color: payout === 0 ? COLORS.fun : win ? COLORS.success : COLORS.error,
   });
 }
 
