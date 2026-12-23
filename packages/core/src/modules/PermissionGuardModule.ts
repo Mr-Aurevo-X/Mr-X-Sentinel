@@ -126,16 +126,14 @@ export class PermissionGuardModule {
    * since, and writing older permissions would give back some that were just taken away.
    */
   private async takeBackPermissions(guild: Guild, roleId: string, added: bigint): Promise<void> {
-    const failed = (err: unknown) => {
-      logger.warn({ err, guildId: guild.id, roleId }, "dangerous permissions not taken back");
-      return null;
-    };
-    const role = await guild.roles.fetch(roleId, { force: true }).catch(failed);
+    const role = await guild.roles.fetch(roleId, { force: true }).catch(() => guild.roles.cache.get(roleId));
     const botMember = guild.members.me;
     if (!role || !botMember || role.managed) return;
     if (role.position >= botMember.roles.highest.position) return;
     const current = role.permissions.bitfield;
     if ((current & added) === 0n) return;
-    await role.setPermissions(current & ~added, "Permission Guard revert").catch(failed);
+    await role.setPermissions(current & ~added, "Permission Guard revert").catch((err: unknown) => {
+      logger.warn({ err, guildId: guild.id, roleId }, "dangerous permissions not taken back");
+    });
   }
 }

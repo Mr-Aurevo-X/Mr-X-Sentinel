@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   remember: vi.fn(),
   isTemp: vi.fn(),
   writeLag: [] as number[],
+  afk: vi.fn(),
   config: {} as { tempVoice: { hubChannelId: string | null }; counting: Counting; channels: object },
   findMany: vi.fn(),
   update: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock("@sentinel/database", () => ({
     Object.assign(m.config, patch(structuredClone(m.config)));
     return structuredClone(m.config);
   }),
-  prisma: { afkStatus: { findUnique: async () => null }, reminder: { findMany: m.findMany, update: m.update } },
+  prisma: { afkStatus: { findUnique: m.afk }, reminder: { findMany: m.findMany, update: m.update } },
 }));
 
 import { registerCommunityListeners, tickReminders } from "./CommunityListeners.js";
@@ -212,6 +213,24 @@ describe("counting game", () => {
     await vi.advanceTimersByTimeAsync(1000);
     for (const message of sent) expect(message.react).toHaveBeenCalledWith("✅");
     expect(m.config.counting).toMatchObject({ nextNumber: 8, highScore: 7 });
+  });
+
+  it("removes chatter only once the bot has answered that someone is away", async () => {
+    const client = new EventEmitter();
+    registerCommunityListeners(client as unknown as Client);
+    const calls: string[] = [];
+    m.afk.mockResolvedValueOnce({ reason: "diner" });
+    client.emit("messageCreate", {
+      author: { id: "alice", bot: false },
+      guild: { id: "g1" },
+      channelId: "count",
+      content: "<@bob> tu joues ?",
+      mentions: { users: new Map([["bob", { id: "bob", bot: false }]]) },
+      reply: async () => void calls.push("reply"),
+      delete: async () => void calls.push("delete"),
+    });
+    await vi.waitFor(() => expect(calls).toContain("delete"));
+    expect(calls).toEqual(["reply", "delete"]);
   });
 
   it("starts again after a mistake, keeping the record", async () => {

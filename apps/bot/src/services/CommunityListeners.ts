@@ -16,9 +16,12 @@ import { buildSimpleEmbed } from "../ui/embeds.js";
 export function registerCommunityListeners(client: Client): void {
   client.on(Events.MessageCreate, async (message) => {
     if (message.author.bot || !message.guild) return;
-    // First and without waiting: this is where the message takes its turn in the counting game.
-    const counted = handleCounting(message);
+    const content = message.content.trim();
+    const isNumber = /^\d+$/.test(content);
+    // First and without waiting: this is where a number takes its turn in the counting game.
+    const counted = isNumber ? handleCounting(message, Number(content)) : undefined;
     await Promise.all([counted, handleSpamRelay(message).then(() => handleAfkMentions(message))]);
+    if (!isNumber && (await isCountingChannel(message))) await message.delete().catch(() => undefined);
   });
 
   client.on(Events.MessageReactionAdd, async (reaction, user) => {
@@ -107,14 +110,9 @@ async function isCountingChannel(message: Message): Promise<boolean> {
   return (await getGuildConfig(message.guild!.id)).counting.channelId === message.channelId;
 }
 
-async function handleCounting(message: Message): Promise<void> {
-  const content = message.content.trim();
-  if (!/^\d+$/.test(content)) {
-    if (await isCountingChannel(message)) await message.delete().catch(() => undefined);
-    return;
-  }
+async function handleCounting(message: Message, n: number): Promise<void> {
   const judged = await countingTurn(message.channelId, async () =>
-    (await isCountingChannel(message)) ? judgeNumber(message, Number(content)) : null,
+    (await isCountingChannel(message)) ? judgeNumber(message, n) : null,
   );
   if (!judged) return;
   await message.react(judged.right ? "✅" : "❌").catch(() => undefined);

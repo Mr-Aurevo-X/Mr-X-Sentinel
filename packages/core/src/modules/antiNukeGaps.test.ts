@@ -437,7 +437,7 @@ describe("editing the permissions of a role", () => {
         { user: { id: BOT, username: "b", discriminator: "0", avatar: null }, joined_at: "2026-01-01T00:00:00.000Z", roles: [TOP] },
       ],
     });
-    vi.spyOn(client.rest, "get").mockImplementation(async () => {
+    const read = vi.spyOn(client.rest, "get").mockImplementation(async () => {
       await later(5);
       return data();
     });
@@ -450,10 +450,11 @@ describe("editing the permissions of a role", () => {
     const edit = (next: bigint, executorId = "evil") => {
       const changes = [{ key: "permissions", old: String(held), new: String(next) }];
       held = next;
+      (guild.roles as unknown as { _add(data: unknown): void })._add(data()); // GUILD_ROLE_UPDATE
       const entry = { action: AuditLogEvent.RoleUpdate, executorId, targetId: ROLE, changes };
       client.emit("guildAuditLogEntryCreate", entry as never, guild);
     };
-    return { edit, written, settled: () => later(60).then(() => held) };
+    return { edit, read, written, settled: () => later(60).then(() => held) };
   }
 
   it("never gives back what was taken away", async () => {
@@ -475,6 +476,13 @@ describe("editing the permissions of a role", () => {
     const { edit, settled } = role(EMBED);
     edit(EMBED | ADMIN);
     edit(EMBED | ADMIN | BAN);
+    expect(await settled()).toBe(EMBED);
+  });
+
+  it("still takes them back when Discord does not let the role be read", async () => {
+    const { edit, read, settled } = role(EMBED);
+    read.mockRejectedValueOnce(new Error("503"));
+    edit(EMBED | ADMIN);
     expect(await settled()).toBe(EMBED);
   });
 
