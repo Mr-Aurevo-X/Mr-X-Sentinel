@@ -23,6 +23,7 @@ export const REDIS_KEYS = {
     `mrx:rob:${guildId}:${thiefId}:${victimId}`,
   ghostWindow: (guildId: string) => `mrx:nuke:${guildId}:ghost`,
   snapshotLock: (guildId: string) => `mrx:snap:lock:${guildId}`,
+  tempVoiceOwner: (channelId: string) => `mrx:tempvoice:${channelId}`,
 } as const;
 
 export const DEFAULT_ANTI_NUKE = {

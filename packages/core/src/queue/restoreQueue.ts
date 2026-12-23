@@ -5,6 +5,7 @@ import type { SnapshotPayload } from "@sentinel/shared";
 import { prisma } from "@sentinel/database";
 import { logger } from "../logger.js";
 import { getRedis } from "../redis.js";
+import { isTempVoice } from "../services/tempVoiceOwners.js";
 import { assertRestorePayloadGuild, assertRestorePayloadNotEmpty } from "./restoreGuard.js";
 import {
   GUILD_CATEGORY_TYPE,
@@ -98,6 +99,8 @@ export async function restoreFromSnapshot(
       idMap.set(ch.id, existing.id);
       continue;
     }
+    // The bot only cleans up the channel it made: nothing would ever remove the copy.
+    if (await isTempVoice(ch.id)) continue;
     try {
       const parentId = resolveRestoreParentId(ch.parentId, idMap);
       const type = resolveChannelType(ch.type);

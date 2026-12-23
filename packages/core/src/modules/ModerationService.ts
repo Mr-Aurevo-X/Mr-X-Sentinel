@@ -1,13 +1,25 @@
-import type { GuildMember, User } from "discord.js";
+import type { Guild, GuildMember, User } from "discord.js";
 import { EmbedBuilder } from "discord.js";
 import { prisma, nextCaseNumber } from "@sentinel/database";
-import type { ModCaseType } from "@sentinel/shared";
+import type { AuditActionType, ModCaseType } from "@sentinel/shared";
 import { modLogService } from "../services/ModLogService.js";
 import { recordCase } from "../services/StatsIngest.js";
 import type { Client } from "discord.js";
+import { runSafely } from "../runSafely.js";
+import { AntiNukeModule } from "./AntiNukeModule.js";
 
 export class ModerationService {
-  constructor(private client: Client) {}
+  constructor(
+    private client: Client,
+    private antiNuke = new AntiNukeModule(client),
+  ) {}
+
+  /** Once Discord has accepted the action, so that a refused one is not held against the moderator. */
+  private report(guild: Guild, moderator: User, action: AuditActionType, targetId: string): void {
+    runSafely("anti-nuke command check", () =>
+      this.antiNuke.handleBotCommand(guild, moderator.id, action, targetId),
+    );
+  }
 
   private async notifyTarget(target: User, title: string, description: string): Promise<void> {
     try {
@@ -96,6 +108,7 @@ export class ModerationService {
     );
     await this.createCase(member.guild.id, "KICK", member.user, moderator, reason);
     await member.kick(reason);
+    this.report(member.guild, moderator, "KICK", member.id);
   }
 
   async ban(guildId: string, userId: string, moderator: User, reason: string, deleteDays = 1) {
@@ -103,7 +116,12 @@ export class ModerationService {
     const user = await this.client.users.fetch(userId);
     void this.notifyTarget(user, "Bannissement", `Tu as été banni.\nRaison : ${reason}`);
     await guild.members.ban(userId, { reason, deleteMessageSeconds: deleteDays * 86400 });
+    this.report(guild, moderator, "BAN", userId);
     await this.createCase(guildId, "BAN", user, moderator, reason);
+  }
+
+  reportChannelNuke(guild: Guild, channelId: string, moderator: User): void {
+    this.report(guild, moderator, "CHANNEL_DELETE", channelId);
   }
 
   async softban(member: GuildMember, moderator: User, reason: string, deleteDays = 1) {
@@ -114,6 +132,7 @@ export class ModerationService {
     );
     await this.createCase(member.guild.id, "SOFTBAN", member.user, moderator, reason);
     await member.ban({ reason, deleteMessageSeconds: deleteDays * 86400 });
+    this.report(member.guild, moderator, "BAN", member.id);
     await member.guild.members.unban(member.id, "Softban — unban auto");
   }
 }

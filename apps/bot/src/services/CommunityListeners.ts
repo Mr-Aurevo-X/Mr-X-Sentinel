@@ -8,7 +8,7 @@ import {
   type TextChannel,
   type VoiceState,
 } from "discord.js";
-import { runSafely } from "@sentinel/core";
+import { rememberTempVoice, runSafely } from "@sentinel/core";
 import { getGuildConfig, updateGuildConfig, prisma } from "@sentinel/database";
 import { buildSimpleEmbed } from "../ui/embeds.js";
 
@@ -166,7 +166,9 @@ async function handleTempVoice(oldState: VoiceState, newState: VoiceState): Prom
       })
       .catch(() => null);
     if (created) {
-      tempVoiceOwned.set(created.id, newState.member.id);
+      const ownerId = newState.member.id;
+      tempVoiceOwned.set(created.id, ownerId);
+      runSafely("temp voice owner", () => rememberTempVoice(created.id, ownerId));
       await newState.member.voice.setChannel(created.id).catch(() => undefined);
     }
   }

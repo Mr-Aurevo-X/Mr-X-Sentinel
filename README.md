@@ -213,7 +213,7 @@ Le panel (`/guilds/[id]`) couvre toute la config : sécurité, automod, communau
 
 1. Inviter le bot avec le [lien d’invitation](#invitation-permissions-administrateur).
 2. **`/setup`** — logs + quarantaine. La sécurité reste en **surveillance seule**. Active les modules (éco, XP, tickets, fun, musique, communauté) via les boutons.
-3. **`/security whitelist_add`** pour le staff de confiance, puis **`/security arm`**. Whitelist et anti-nuke sont réservés au propriétaire du serveur, sur Discord comme dans le dashboard.
+3. **`/security whitelist_add`** pour le staff de confiance, puis **`/security arm`**. Whitelist et anti-nuke sont réservés au propriétaire du serveur, sur Discord comme dans le dashboard. Une fois armé, le bot sanctionne aussi un modérateur hors whitelist qui enchaîne `/ban` ou `/kick` (mêmes seuils qu’à la main) ou `/nuke` (3 en une minute). Il retire aussi un rôle à permissions sensibles (administrateur, bannir, gérer le serveur, les rôles, les salons, les webhooks ou les messages) donné par quelqu’un hors whitelist.
 4. **`/dashboard`** — lien du panel web (propriétaire du serveur).
 5. **`/fonctionnement`** — guide interactif (réservé au **propriétaire** du serveur).
 6. Si tickets / éco / XP sont activés : `/ticket setup`, `/admin shop_add`, `/levels channel`, `/config welcome`.

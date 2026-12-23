@@ -83,8 +83,8 @@ export const NUKE_THRESHOLD_LABEL: Record<string, string> = {
 };
 
 export const NUKE_THRESHOLD_HELP: Record<string, string> = {
-  BAN: "Nombre de bans en X secondes avant action (souvent un raid staff).",
-  KICK: "Même logique pour les kicks en rafale.",
+  BAN: "Nombre de bans en X secondes avant action (souvent un raid staff). À la main ou avec /ban.",
+  KICK: "Même logique pour les kicks en rafale, /kick compris.",
   CHANNEL_CREATE: "Trop de salons créés d’un coup = nuke.",
   ROLE_CREATE: "Trop de rôles créés d’un coup.",
   ROLE_UPDATE: "Modifs de rôles en rafale (perms / nom / couleur).",

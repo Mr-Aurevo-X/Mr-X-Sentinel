@@ -93,7 +93,7 @@ export async function handleSecurity(
       embeds: [
         successEmbed(
           "Sécurité armée",
-          "Lockdown, quarantine et restore repair sont actifs. Whiteliste le staff avec `/security whitelist_add`. `/security disarm` pour revenir en surveillance.",
+          "Lockdown, quarantine et restore repair sont actifs. Whiteliste le staff avec `/security whitelist_add` : hors whitelist, les bans en rafale sont sanctionnés et les rôles sensibles donnés (admin, ban…) sont retirés. `/security disarm` pour revenir en surveillance.",
         ),
       ],
     };

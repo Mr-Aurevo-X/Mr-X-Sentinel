@@ -64,7 +64,7 @@ export function createClient(): Client {
   const antiRaid = new AntiRaidModule(client);
   const automod = new AutomodModule(client);
   const permGuard = new PermissionGuardModule(client);
-  const moderation = new ModerationService(client);
+  const moderation = new ModerationService(client, antiNuke);
 
   (client as Client & { moderation: ModerationService }).moderation = moderation;
 

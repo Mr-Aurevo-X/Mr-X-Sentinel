@@ -1,7 +1,7 @@
 import type { GuildConfig } from "@sentinel/shared";
 import type { AuditActionType, ThreatDecision, SecuritySeverity } from "@sentinel/shared";
 import { DEFAULT_ANTI_NUKE } from "@sentinel/shared";
-import { addThreatScore, incrementWindow } from "../redis.js";
+import { addThreatScore, getRedis, incrementWindow } from "../redis.js";
 
 export interface ThreatContext {
   guildId: string;
@@ -26,6 +26,12 @@ const ACTION_SCORES: Record<string, number> = {
   MEMBER_ROLE_UPDATE: 25,
   EMOJI_DELETE: 15,
 };
+
+/** `/nuke` recreates the channel it deletes: running it is normal, chaining it is not. */
+const NUKE_COMMAND_LIMIT = { count: 3, windowSec: 60 };
+
+/** A frozen Redis answers everything at once when it wakes up: bans minutes apart would look like a burst. */
+const LATE_ANSWER_MS = 3_000;
 
 export class ThreatEngine {
   evaluate(ctx: ThreatContext): ThreatDecision {
@@ -56,7 +62,49 @@ export class ThreatEngine {
     const antiNuke = { ...DEFAULT_ANTI_NUKE, ...ctx.config.antiNuke };
     const threshold = antiNuke.thresholds[thresholdKey as keyof typeof antiNuke.thresholds];
     if (!threshold) return base;
+    return this.countAgainst(ctx, thresholdKey, threshold);
+  }
 
+  /**
+   * A command run through the bot. One is ordinary moderation, so instantActions do not apply; the
+   * counters are shared with what the same person does by hand. Each target counts once: Discord
+   * accepts a second ban of the same person, for instance when the button is pressed twice.
+   */
+  async evaluateBotCommand(ctx: ThreatContext, targetId: string): Promise<ThreatDecision> {
+    const antiNuke = { ...DEFAULT_ANTI_NUKE, ...ctx.config.antiNuke };
+    const isNuke = ctx.action === "CHANNEL_DELETE";
+    const threshold = isNuke
+      ? NUKE_COMMAND_LIMIT
+      : antiNuke.thresholds[ctx.action as keyof typeof antiNuke.thresholds];
+    if (ctx.isWhitelisted || !antiNuke.enabled) return this.evaluate(ctx);
+    const notCounted = (reason: string): ThreatDecision => ({
+      actions: ["LOG"],
+      severity: "LOW",
+      reason,
+      shouldRollback: false,
+    });
+    if (!threshold) return notCounted("Below threshold");
+
+    const askedAt = Date.now();
+    const targetKey = `mrx:nuke:${ctx.guildId}:${ctx.actorId}:${ctx.action}:${targetId}`;
+    const isNew = await getRedis().set(targetKey, "1", "EX", threshold.windowSec, "NX");
+    if (!isNew) return notCounted("Target already counted");
+
+    const decision = await this.countAgainst(ctx, ctx.action, threshold);
+    if (Date.now() - askedAt > LATE_ANSWER_MS) return notCounted("Redis answered too late");
+    // The channels already have their copy: a rollback would bring the old ones back next to it.
+    return {
+      ...decision,
+      actions: decision.actions.filter((action) => action !== "ROLLBACK"),
+      shouldRollback: false,
+    };
+  }
+
+  private async countAgainst(
+    ctx: ThreatContext,
+    thresholdKey: string,
+    threshold: { count: number; windowSec: number },
+  ): Promise<ThreatDecision> {
     const key = `mrx:nuke:${ctx.guildId}:${ctx.actorId}:${thresholdKey}`;
     const count = await incrementWindow(key, threshold.windowSec);
 
