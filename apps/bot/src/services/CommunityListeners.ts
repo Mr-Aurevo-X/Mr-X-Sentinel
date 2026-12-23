@@ -8,6 +8,7 @@ import {
   type TextChannel,
   type VoiceState,
 } from "discord.js";
+import { runSafely } from "@sentinel/core";
 import { getGuildConfig, updateGuildConfig, prisma } from "@sentinel/database";
 import { buildSimpleEmbed } from "../ui/embeds.js";
 
@@ -33,8 +34,8 @@ export function registerCommunityListeners(client: Client): void {
   });
 
   setInterval(() => {
-    void tickReminders(client);
-    void tickBirthdays(client);
+    runSafely("reminders", () => tickReminders(client));
+    runSafely("birthdays", () => tickBirthdays(client));
   }, 30_000);
 }
 

@@ -36,7 +36,7 @@ export async function handleMusic(
   }
   if (sub === "stop") {
     musicManager.set247(guildId, false);
-    player?.destroy();
+    await player?.destroy();
     return { embeds: [successEmbed("Musique", "Arrêté.")] };
   }
   if (sub === "queue") {
@@ -54,7 +54,7 @@ export async function handleMusic(
   if (sub === "volume") {
     if (!player) throw new Error("Aucune lecture.");
     const vol = interaction.options.getInteger("level", true);
-    player.setVolume(Math.max(0, Math.min(200, vol)) / 100);
+    await player.setVolume(Math.max(0, Math.min(200, vol)));
     return { embeds: [successEmbed("Volume", `Réglé à **${vol}%**.`)] };
   }
   if (sub === "loop") {
@@ -65,7 +65,7 @@ export async function handleMusic(
   if (sub === "seek") {
     if (!player) throw new Error("Aucune lecture.");
     const seconds = interaction.options.getInteger("seconds", true);
-    musicManager.seek(guildId, seconds * 1000);
+    await musicManager.seek(guildId, seconds * 1000);
     return { embeds: [successEmbed("Seek", `Position **${seconds}s**.`)] };
   }
   if (sub === "shuffle") {

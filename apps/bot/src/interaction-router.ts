@@ -96,7 +96,7 @@ export async function handleComponent(
       }
       const tier = interaction.values[0] ?? "public";
       const need = HELP_TIER_ACCESS[tier] ?? "public";
-      assertTier(
+      await assertTier(
         { guild, user: interaction.user } as Parameters<typeof assertTier>[0],
         interaction.member as GuildMember,
         need,

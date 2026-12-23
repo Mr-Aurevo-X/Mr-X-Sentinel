@@ -104,28 +104,38 @@ async function loadManagedGuilds(guildId: string): Promise<DiscordGuild[] | Next
   if (!accessToken) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return fetchManagedGuilds(accessToken);
+  const loaded = await fetchManagedGuildsResult(accessToken);
+  if (!loaded.ok) {
+    // Typically a Discord rate limit: not a reason to answer "forbidden".
+    return NextResponse.json({ error: "Discord unavailable" }, { status: 503 });
+  }
+  return loaded.guilds;
 }
 
-/** Returns null if OK, otherwise a NextResponse 400/401/403. */
+/** The managed guild, or a NextResponse 400/401/403/503. One Discord call: check `owner` on the result. */
+export async function loadManagedGuild(guildId: string): Promise<DiscordGuild | NextResponse> {
+  const loaded = await loadManagedGuilds(guildId);
+  if (loaded instanceof NextResponse) return loaded;
+  return (
+    loaded.find((g) => g.id === guildId) ?? NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  );
+}
+
+export function ownerRequired(): NextResponse {
+  return NextResponse.json({ error: "Guild owner required" }, { status: 403 });
+}
+
+/** Returns null if OK, otherwise a NextResponse 400/401/403/503. */
 export async function assertCanManageGuild(guildId: string): Promise<NextResponse | null> {
-  const loaded = await loadManagedGuilds(guildId);
-  if (loaded instanceof NextResponse) return loaded;
-  if (!loaded.some((g) => g.id === guildId)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-  return null;
+  const guild = await loadManagedGuild(guildId);
+  return guild instanceof NextResponse ? guild : null;
 }
 
-/** Returns null if the session user owns the guild, otherwise a NextResponse 401/403. */
+/** Returns null if the session user owns the guild, otherwise a NextResponse 400/401/403/503. */
 export async function assertIsGuildOwner(guildId: string): Promise<NextResponse | null> {
-  const loaded = await loadManagedGuilds(guildId);
-  if (loaded instanceof NextResponse) return loaded;
-  const guild = loaded.find((g) => g.id === guildId);
-  if (!guild?.owner) {
-    return NextResponse.json({ error: "Guild owner required" }, { status: 403 });
-  }
-  return null;
+  const guild = await loadManagedGuild(guildId);
+  if (guild instanceof NextResponse) return guild;
+  return guild.owner ? null : ownerRequired();
 }
 
 /** For server components / pages — redirect-friendly boolean. */

@@ -8,6 +8,7 @@ const WEEKLY_REWARD = 1500;
 const MONTHLY_REWARD = 5000;
 const WEEKLY_MS = 7 * 86_400_000;
 const MONTHLY_MS = 30 * 86_400_000;
+const STARTING_CASH = 100;
 
 export class EconomyService {
   private async ecoRange(guildId: string, kind: "daily" | "work") {
@@ -25,7 +26,7 @@ export class EconomyService {
   async getOrCreateWallet(guildId: string, userId: string) {
     return prisma.userWallet.upsert({
       where: { guildId_userId: { guildId, userId } },
-      create: { guildId, userId, cash: 100, bank: 0 },
+      create: { guildId, userId, cash: STARTING_CASH, bank: 0 },
       update: {},
     });
   }
@@ -102,13 +103,17 @@ export class EconomyService {
     if (amount <= 0) throw new Error("Montant invalide.");
     const from = await this.getOrCreateWallet(guildId, fromId);
     if (from.cash < amount) throw new Error(`Fonds insuffisants. Solde : ${formatMoney(from.cash)}.`);
-    await prisma.userWallet.update({
-      where: { guildId_userId: { guildId, userId: fromId } },
-      data: { cash: { decrement: amount } },
-    });
-    await prisma.userWallet.update({
-      where: { guildId_userId: { guildId, userId: toId } },
-      data: { cash: { increment: amount } },
+    await prisma.$transaction(async (tx) => {
+      const debited = await tx.userWallet.updateMany({
+        where: { guildId, userId: fromId, cash: { gte: amount } },
+        data: { cash: { decrement: amount } },
+      });
+      if (debited.count === 0) throw new Error("Fonds insuffisants.");
+      await tx.userWallet.upsert({
+        where: { guildId_userId: { guildId, userId: toId } },
+        create: { guildId, userId: toId, cash: STARTING_CASH + amount, bank: 0 },
+        update: { cash: { increment: amount } },
+      });
     });
   }
 

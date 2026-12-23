@@ -1,4 +1,8 @@
-import type { ChatInputCommandInteraction, GuildMember } from "discord.js";
+import {
+  PermissionFlagsBits,
+  type ChatInputCommandInteraction,
+  type GuildMember,
+} from "discord.js";
 import type { ModerationService } from "@sentinel/core";
 import { prisma } from "@sentinel/database";
 import { buildSimpleEmbed, successEmbed, warningEmbed } from "../../ui/embeds.js";
@@ -77,6 +81,17 @@ export async function handleClear(interaction: ChatInputCommandInteraction): Pro
   const amount = interaction.options.getInteger("amount", true);
   const channel = interaction.channel;
   if (!channel?.isTextBased() || channel.isDMBased()) throw new Error("Salon invalide");
+  const user = interaction.options.getUser("user");
+  if (user) {
+    const recent = await channel.messages.fetch({ limit: 100 });
+    const targets = recent.filter((m) => m.author.id === user.id).first(amount);
+    const deleted = await channel.bulkDelete(targets, true);
+    return {
+      embeds: [
+        successEmbed("Clear", `${deleted.size} messages de ${user.tag} supprimés (100 derniers messages du salon).`),
+      ],
+    };
+  }
   const deleted = await channel.bulkDelete(amount, true);
   return { embeds: [successEmbed("Clear", `${deleted.size} messages supprimés.`)] };
 }
@@ -84,14 +99,22 @@ export async function handleClear(interaction: ChatInputCommandInteraction): Pro
 export async function handleNuke(
   interaction: ChatInputCommandInteraction,
 ): Promise<CommandReply> {
+  const targetId = interaction.options.getChannel("channel")?.id ?? interaction.channelId;
+  if (targetId !== interaction.channelId) {
+    const member = interaction.member as GuildMember;
+    const allowed = member
+      .permissionsIn(targetId)
+      .has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ManageMessages]);
+    if (!allowed) throw new Error("Permission refusée — tu ne gères pas les messages de ce salon.");
+  }
   return {
     embeds: [
       warningEmbed(
         "Nuke salon",
-        "⚠️ **Action destructive** — ce salon sera cloné puis supprimé.\nConfirme pour continuer.",
+        `⚠️ **Action destructive** — <#${targetId}> sera cloné puis supprimé.\nConfirme pour continuer.`,
       ),
     ],
-    components: buildModerationConfirmRows("nuke", interaction.channelId),
+    components: buildModerationConfirmRows("nuke", targetId),
   };
 }
 

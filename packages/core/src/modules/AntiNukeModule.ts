@@ -16,6 +16,7 @@ import { enqueueRestore } from "../queue/restoreQueue.js";
 import { snapshotService } from "../services/SnapshotService.js";
 import { incrementWindow } from "../redis.js";
 import { logger } from "../logger.js";
+import { runSafely } from "../runSafely.js";
 import { isSecurityArmed, shouldRunAntiNuke } from "./featureGates.js";
 
 const AUDIT_MAP: Partial<Record<AuditLogEvent, AuditActionType>> = {
@@ -40,7 +41,9 @@ export class AntiNukeModule {
 
   register(): void {
     this.client.on("guildAuditLogEntryCreate", (entry, guild) => {
-      void this.handleAuditEntry(entry, guild);
+      // The bot's own actions (closing a ticket, /nuke, reverts…) are not an attack.
+      if (entry.executorId && entry.executorId === this.client.user?.id) return;
+      runSafely("anti-nuke", () => this.handleAuditEntry(entry, guild));
     });
   }
 

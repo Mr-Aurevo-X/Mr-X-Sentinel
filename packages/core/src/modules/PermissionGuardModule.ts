@@ -1,6 +1,7 @@
 import { AuditLogEvent, type Client, type Guild, type GuildAuditLogsEntry } from "discord.js";
 import { hasDangerousPermissions } from "@sentinel/shared";
 import { getGuildConfig, getGuildSetupComplete, isWhitelisted, prisma } from "@sentinel/database";
+import { runSafely } from "../runSafely.js";
 import { modLogService } from "../services/ModLogService.js";
 import { isSecurityArmed, shouldRunPermissionGuard } from "./featureGates.js";
 
@@ -12,7 +13,8 @@ export class PermissionGuardModule {
       if (entry.action !== AuditLogEvent.RoleUpdate && entry.action !== AuditLogEvent.MemberRoleUpdate) {
         return;
       }
-      void this.handle(entry, guild);
+      if (entry.executorId && entry.executorId === this.client.user?.id) return;
+      runSafely("permission guard", () => this.handle(entry, guild));
     });
   }
 

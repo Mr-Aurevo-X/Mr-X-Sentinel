@@ -43,6 +43,9 @@ export const handleModComponent: ComponentHandler = async ({ interaction, modera
     await clone.setPosition(position);
     await channel.delete("Nuke");
     await clone.send({ embeds: [successEmbed("Nuke", "Salon recréé par Mr-X Sentinel.")] });
+    if (targetId !== interaction.channelId) {
+      await interaction.editReply({ embeds: [successEmbed("Nuke", `<#${clone.id}> recréé.`)], components: [] });
+    }
     return;
   }
 

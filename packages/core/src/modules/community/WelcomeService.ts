@@ -1,6 +1,7 @@
 import type { Client, GuildMember, PartialGuildMember, TextChannel } from "discord.js";
 import { getGuildConfig } from "@sentinel/database";
 import { logService } from "../../services/LogService.js";
+import { canGiveSelfServiceRole } from "../../services/selfServiceRole.js";
 
 const WELCOME_MESSAGES = [
   "✨ {mention} vient d'arriver sur **{server}** !",
@@ -22,7 +23,7 @@ export class WelcomeService {
     const welcomeId = cfg.welcome.welcomeChannelId;
     const autoRoleId = cfg.welcome.autoRoleId;
 
-    if (autoRoleId) {
+    if (autoRoleId && canGiveSelfServiceRole(member.guild, autoRoleId)) {
       await member.roles.add(autoRoleId, "Mr-X Sentinel auto-role").catch(() => undefined);
     }
 

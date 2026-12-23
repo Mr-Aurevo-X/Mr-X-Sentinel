@@ -12,7 +12,7 @@ import {
   type TextChannel,
   type GuildMember,
 } from "discord.js";
-import { ticketService, shopService } from "@sentinel/core";
+import { assertSelfServiceRole, ticketService, shopService } from "@sentinel/core";
 import { customId } from "@sentinel/shared";
 import { buildTicketOpenEmbed, buildTicketPanelEmbed, buildSimpleEmbed, successEmbed } from "../../ui/embeds.js";
 import type { CommandReply } from "../middleware.js";
@@ -159,6 +159,7 @@ export async function handleAdminShopAdd(interaction: ChatInputCommandInteractio
   const name = interaction.options.getString("name", true);
   const price = interaction.options.getInteger("price", true);
   const role = interaction.options.getRole("role");
+  if (role) assertSelfServiceRole(interaction.guild!, role.id);
   const item = await shopService.add(interaction.guild!.id, name, price, role?.id);
   const { formatMoney } = await import("@sentinel/shared");
   return {

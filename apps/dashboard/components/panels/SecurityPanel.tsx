@@ -24,6 +24,12 @@ type CaseRow = {
   createdAt: string;
 };
 
+function whitelistError(status: number): string {
+  if (status === 403) return "Whitelist : réservé au propriétaire du serveur.";
+  if (status === 400) return "Whitelist : ID invalide.";
+  return "Whitelist : erreur, réessaie dans un instant.";
+}
+
 export function SecurityPanel({
   guildId,
   initialConfig,
@@ -48,7 +54,7 @@ export function SecurityPanel({
       body: JSON.stringify({ userId: newUserId, level: newLevel }),
     });
     if (!res.ok) {
-      setMessage("Whitelist : ID invalide.");
+      setMessage(whitelistError(res.status));
       return;
     }
     const data = (await res.json()) as { entry: { id: string; userId: string; level: string } };
@@ -59,10 +65,12 @@ export function SecurityPanel({
 
   async function removeWhitelist(userId: string) {
     const res = await fetch(`/api/guilds/${guildId}/whitelist?userId=${userId}`, { method: "DELETE" });
-    if (res.ok) {
-      setEntries((current) => current.filter((row) => row.userId !== userId));
-      setMessage("Entrée whitelist retirée.");
+    if (!res.ok) {
+      setMessage(whitelistError(res.status));
+      return;
     }
+    setEntries((current) => current.filter((row) => row.userId !== userId));
+    setMessage("Entrée whitelist retirée.");
   }
 
   const thresholds = Object.entries(config.antiNuke.thresholds);
@@ -72,7 +80,7 @@ export function SecurityPanel({
       <p className="hero-kicker">Sécurité</p>
       <h1>Anti-nuke, raid, whitelist</h1>
       <Guide
-        who="Le panel enregistre les seuils. Le bot lit l’audit log et les joins. Les sanctions (ban/kick/warn) restent des commandes slash — pas ici."
+        who="Anti-nuke et whitelist : propriétaire du serveur uniquement. Le panel enregistre les seuils. Le bot lit l’audit log et les joins. Les sanctions (ban/kick/warn) restent des commandes slash — pas ici."
         how="Sauvegarde chaque bloc. Whitelist = ID Discord (snowflake). Les cas en bas sont en lecture seule."
       >
         Protège le serveur contre un staff compromis (nuke) et contre une vague de comptes (raid). Le owner

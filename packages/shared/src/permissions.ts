@@ -6,7 +6,7 @@ const P = {
   Administrator: 1n << 3n,
   ManageChannels: 1n << 4n,
   ManageGuild: 1n << 5n,
-  MentionEveryone: 1n << 13n,
+  ManageMessages: 1n << 13n,
   ManageRoles: 1n << 28n,
   ManageWebhooks: 1n << 29n,
   ManageEmojisAndStickers: 1n << 30n,
@@ -38,7 +38,7 @@ export const DANGEROUS_PERM_BITS = [
   P.ManageChannels,
   P.BanMembers,
   P.ManageWebhooks,
-  P.MentionEveryone,
+  P.ManageMessages,
 ] as const;
 
 export function hasDangerousPermissions(permString: bigint | string): boolean {

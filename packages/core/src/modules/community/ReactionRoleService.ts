@@ -1,4 +1,5 @@
 import { prisma } from "@sentinel/database";
+import { canGiveSelfServiceRole } from "../../services/selfServiceRole.js";
 import type { Client, MessageReaction, PartialMessageReaction, User, PartialUser } from "discord.js";
 
 export class ReactionRoleService {
@@ -29,6 +30,7 @@ export class ReactionRoleService {
       where: { guildId: reaction.message.guild.id, messageId, emoji },
     });
     if (!row) return;
+    if (add && !canGiveSelfServiceRole(reaction.message.guild, row.roleId)) return;
     const member = await reaction.message.guild.members.fetch(user.id).catch(() => null);
     if (!member) return;
     if (add) await member.roles.add(row.roleId, "Reaction role").catch(() => undefined);

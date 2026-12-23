@@ -1,11 +1,11 @@
 export const FEATURE_HELP: Record<string, { label: string; hint: string }> = {
   security: {
     label: "Sécurité",
-    hint: "Anti-nuke, anti-raid et quarantaine. À laisser on sauf serveur de test.",
+    hint: "Anti-nuke, anti-raid et quarantaine. À laisser on sauf serveur de test. Propriétaire du serveur uniquement.",
   },
   snapshots: {
     label: "Sauvegardes",
-    hint: "Captures auto de rôles, salons et overwrites. Sert à restaurer après un raid.",
+    hint: "Captures auto de rôles, salons et overwrites. Sert à restaurer après un raid. Propriétaire du serveur uniquement.",
   },
   automod: {
     label: "Automod",

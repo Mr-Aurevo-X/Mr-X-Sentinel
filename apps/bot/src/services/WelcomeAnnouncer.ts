@@ -1,6 +1,6 @@
 import type { Client, GuildMember, PartialGuildMember, TextChannel } from "discord.js";
 import { getGuildConfig } from "@sentinel/database";
-import { logService } from "@sentinel/core";
+import { canGiveSelfServiceRole, logService } from "@sentinel/core";
 import { buildGoodbyeEmbed, buildWelcomeEmbed } from "../ui/embeds.js";
 
 const WELCOME_MESSAGES = [
@@ -20,7 +20,7 @@ const GOODBYE_MESSAGES = [
 export class WelcomeAnnouncer {
   async onMemberJoin(client: Client, member: GuildMember): Promise<void> {
     const cfg = await getGuildConfig(member.guild.id);
-    if (cfg.welcome.autoRoleId) {
+    if (cfg.welcome.autoRoleId && canGiveSelfServiceRole(member.guild, cfg.welcome.autoRoleId)) {
       await member.roles.add(cfg.welcome.autoRoleId, "Mr-X Sentinel auto-role").catch(() => undefined);
     }
 

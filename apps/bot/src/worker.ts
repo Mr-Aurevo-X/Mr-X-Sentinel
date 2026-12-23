@@ -5,16 +5,24 @@ import {
   startRestoreWorker,
   startSnapshotCaptureWorker,
   scheduleAutoSnapshotTick,
+  getRedis,
+  logger,
 } from "@sentinel/core";
 import { config, validateConfig } from "./config.js";
+import { installProcessGuards } from "./process-guards.js";
 
+installProcessGuards();
 validateConfig();
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds],
 });
+client.on("error", (err) => logger.error({ err }, "discord client error"));
 
 await client.login(config.token);
+
+// Waits until Redis answers: BullMQ workers never start if their first connection is refused.
+await getRedis().ping();
 
 const restoreWorker = startRestoreWorker(() => client);
 const lockdownWorker = startLockdownWorker(() => client);

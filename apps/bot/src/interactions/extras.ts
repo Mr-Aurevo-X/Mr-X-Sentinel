@@ -5,7 +5,7 @@ import {
 } from "discord.js";
 import { customId, isSetupToggleFeature } from "@sentinel/shared";
 import { getGuildConfig, prisma, updateGuildConfig } from "@sentinel/database";
-import { listTemplates, templateService } from "@sentinel/core";
+import { listTemplates, selfServiceRoleProblem, templateService } from "@sentinel/core";
 import { musicManager } from "../music/MusicManager.js";
 import { provisionWelcomeChannels, buildWelcomeSetupRows } from "../views/WelcomeSetupView.js";
 import { buildSetupModuleRows } from "../views/SetupModulesView.js";
@@ -143,7 +143,7 @@ export const handleMusicComponent: ComponentHandler = async ({ interaction, guil
     return;
   }
   if (parsed.action === "stop") {
-    player.destroy();
+    await player.destroy();
     await ephemeralComponent(interaction, { embeds: [successEmbed("Musique", "Arrêté.")] });
     return;
   }
@@ -248,6 +248,11 @@ export const handleVerifyComponent: ComponentHandler = async ({ interaction, gui
   const member = await guild.members.fetch(interaction.user.id).catch(() => null);
   if (!member) return;
   await ackComponent(interaction, "ephemeral");
+  const problem = selfServiceRoleProblem(guild, cfg.verification.verifiedRoleId);
+  if (problem) {
+    await interaction.editReply({ embeds: [errorEmbed("Vérification", problem)] });
+    return;
+  }
   const added = await member.roles
     .add(cfg.verification.verifiedRoleId)
     .then(() => true)

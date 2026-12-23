@@ -14,6 +14,7 @@ import {
   snapshotService,
   getRedis,
   logger,
+  runSafely,
   levelsService,
   getGuildFeatures,
   loadGuildContext,
@@ -67,23 +68,23 @@ export function createClient(): Client {
 
   (client as Client & { moderation: ModerationService }).moderation = moderation;
 
+  // discord.js routes rejections of async listeners here; without a listener they end the process.
+  client.on(Events.Error, (err) => logger.error({ err }, "discord client error"));
+
+  // Must run before login: Shoukaku only connects its nodes on the clientReady event.
+  try {
+    musicManager.init(client);
+  } catch (err) {
+    logger.warn({ err }, "Lavalink indisponible — musique désactivée");
+  }
+
   client.once(Events.ClientReady, async (c) => {
     await runStartupHealthChecks();
     await getRedis().connect().catch(() => getRedis());
     bindGuildConfigPublish();
     startConfigCacheInvalidation();
-    await musicManager.init(c).catch((err) => {
-      logger.warn({ err }, "Lavalink indisponible — musique désactivée");
-    });
     c.user.setActivity("Mr-X Sentinel", { type: ActivityType.Watching });
     logger.info(t("ready", "fr", { guilds: String(c.guilds.cache.size) }));
-
-    for (const guild of c.guilds.cache.values()) {
-      await getOrCreateGuild(guild.id);
-      void customCommandService.syncGuild(guild, slashCommandNames).catch((err) => {
-        logger.warn({ err, guildId: guild.id }, "custom command sync failed");
-      });
-    }
 
     setInterval(() => {
       void giveawayService.tick(c).catch(() => undefined);
@@ -95,6 +96,19 @@ export function createClient(): Client {
     };
     runFlush();
     setInterval(runFlush, 5 * 60_000);
+
+    // Last, and one failure at a time: a database outage here must not cost the timers above.
+    for (const guild of c.guilds.cache.values()) {
+      try {
+        await getOrCreateGuild(guild.id);
+      } catch (err) {
+        logger.error({ err, guildId: guild.id }, "guild init failed");
+        continue;
+      }
+      void customCommandService.syncGuild(guild, slashCommandNames).catch((err) => {
+        logger.warn({ err, guildId: guild.id }, "custom command sync failed");
+      });
+    }
   });
 
   client.on(Events.GuildCreate, async (guild) => {
@@ -108,7 +122,7 @@ export function createClient(): Client {
   });
 
   client.on(Events.InteractionCreate, (interaction) => {
-    void handleInteraction(interaction, moderation, client);
+    runSafely("interaction", () => handleInteraction(interaction, moderation, client));
   });
 
   client.on(Events.GuildMemberAdd, async (member) => {

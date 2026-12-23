@@ -15,6 +15,7 @@ import { Tile } from "@/components/ui/Tile";
 import { Toggle } from "@/components/ui/Toggle";
 import { Field } from "@/components/ui/Field";
 import { Guide } from "@/components/ui/Guide";
+import { changedFeatures } from "@/lib/config-client";
 import { FEATURE_HELP } from "@/lib/panel-help";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { DATA } from "@/components/charts/ChartTheme";
@@ -28,7 +29,7 @@ export function OverviewPanel({
   initialConfig: GuildConfig;
   lockdown: boolean;
 }) {
-  const { config, setConfig, saving, message, setMessage, save } = useGuildConfig(guildId, initialConfig);
+  const { config, saved, setConfig, saving, message, setMessage, save } = useGuildConfig(guildId, initialConfig);
   const [stats, setStats] = useState<GuildStatsPayload | null>(null);
 
   useEffect(() => {
@@ -158,7 +159,7 @@ export function OverviewPanel({
               />
             );
           })}
-          <button className="btn" disabled={saving} onClick={() => void save({ features: config.features })}>
+          <button className="btn" disabled={saving} onClick={() => void save({ features: changedFeatures(saved.features, config.features) })}>
             Sauvegarder modules
           </button>
         </Tile>

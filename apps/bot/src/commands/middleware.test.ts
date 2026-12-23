@@ -52,3 +52,14 @@ describe("withCommand ACK order", () => {
     expect(order).toEqual(["defer", "db"]);
   });
 });
+
+describe("withCommand error reply", () => {
+  it("does not reject when even the error message cannot be sent", async () => {
+    const interaction = mockInteraction();
+    interaction.editReply.mockRejectedValue(new Error("Unknown Channel"));
+    const run = withCommand(async () => {
+      throw new Error("boom");
+    });
+    await expect(run(interaction as never, {} as never)).resolves.toBeUndefined();
+  });
+});

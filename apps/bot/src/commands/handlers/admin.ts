@@ -8,6 +8,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { customId } from "@sentinel/shared";
+import { assertSelfServiceRole } from "@sentinel/core";
 import { getGuildConfig, prisma, updateGuildConfig } from "@sentinel/database";
 import { BRAND_COLOR, isGuildFeatureKey, type GuildFeatures } from "@sentinel/shared";
 import { buildConfigViewEmbed, buildSimpleEmbed, successEmbed } from "../../ui/embeds.js";
@@ -35,6 +36,7 @@ export async function handleConfig(interaction: ChatInputCommandInteraction): Pr
     const welcomeCh = interaction.options.getChannel("welcome_channel");
     const goodbyeCh = interaction.options.getChannel("goodbye_channel");
     const autoRole = interaction.options.getRole("auto_role");
+    if (autoRole) assertSelfServiceRole(interaction.guild!, autoRole.id);
     await updateGuildConfig(guildId, {
       welcome: {
         ...cfg.welcome,

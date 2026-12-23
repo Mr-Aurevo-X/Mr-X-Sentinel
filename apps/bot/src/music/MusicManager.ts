@@ -1,5 +1,5 @@
 import { Kazagumo, KazagumoPlayer } from "kazagumo";
-import { Connectors } from "shoukaku";
+import { Connectors, type NodeOption } from "shoukaku";
 import type { VoiceBasedChannel } from "discord.js";
 import {
   ActionRowBuilder,
@@ -8,7 +8,7 @@ import {
   EmbedBuilder,
 } from "discord.js";
 import { assertSafePlayQuery, customId, BRAND_COLOR } from "@sentinel/shared";
-import { logService } from "@sentinel/core";
+import { logService, logger, runSafely } from "@sentinel/core";
 import type { Client as DjsClient } from "discord.js";
 
 const LAVALINK_HOST = process.env.LAVALINK_HOST ?? "localhost";
@@ -16,24 +16,29 @@ const LAVALINK_PORT = process.env.LAVALINK_PORT ?? "2333";
 
 export type LoopMode = "off" | "track" | "queue";
 
+/** Shoukaku drops a node for good after a failed connection, even if Lavalink comes back. */
+const NODE_CHECK_MS = 15_000;
+
+const KAZAGUMO_LOOP = { off: "none", track: "track", queue: "queue" } as const;
+
 export class MusicManager {
   kazagumo: Kazagumo | null = null;
   private stay247 = new Map<string, boolean>();
   private loopMode = new Map<string, LoopMode>();
+  private nodeDown = false;
 
-  async init(client: DjsClient): Promise<void> {
+  /** Call before client.login(): Shoukaku registers its nodes on the clientReady event. */
+  init(client: DjsClient): void {
     const password = process.env.LAVALINK_PASSWORD;
     if (!password) {
       throw new Error("LAVALINK_PASSWORD is required (no default)");
     }
-    const nodes = [
-      {
-        name: "main",
-        url: `${LAVALINK_HOST}:${LAVALINK_PORT}`,
-        auth: password,
-        secure: false,
-      },
-    ];
+    const node: NodeOption = {
+      name: "main",
+      url: `${LAVALINK_HOST}:${LAVALINK_PORT}`,
+      auth: password,
+      secure: false,
+    };
     this.kazagumo = new Kazagumo(
       {
         defaultSearchEngine: "youtube",
@@ -45,27 +50,43 @@ export class MusicManager {
         },
       },
       new Connectors.DiscordJS(client),
-      nodes,
+      [node],
     );
-    this.kazagumo.on("playerEnd", (player) => {
-      const guildId = player.guildId;
-      const loop = this.loopMode.get(guildId) ?? "off";
-      if (loop === "track" && player.queue.current) {
-        void player.play(player.queue.current);
-        return;
-      }
-      if (loop === "queue" && player.queue.current) {
-        player.queue.add(player.queue.current);
-      }
-      if (player.queue.length) {
-        void player.play();
-        return;
-      }
-      if (this.stay247.get(guildId)) {
-        return;
-      }
-      player.destroy();
+    this.kazagumo.shoukaku.on("error", (name, err) => {
+      // Lavalink is optional (compose profile "music") and retried forever: warn once per outage.
+      logger[this.nodeDown ? "debug" : "warn"]({ err, node: name }, "Lavalink injoignable");
+      this.nodeDown = true;
     });
+    this.kazagumo.shoukaku.on("ready", (name, resumed, resumedByLibrary) => {
+      this.nodeDown = false;
+      logger.info({ node: name }, "Lavalink connecté");
+      if (!resumed && !resumedByLibrary) this.dropPlayers();
+    });
+    // Kazagumo advances the queue and applies the loop mode itself.
+    this.kazagumo.on("playerEmpty", (player) => {
+      if (this.get247(player.guildId)) return;
+      runSafely("music leave", () => player.destroy());
+    });
+    setInterval(() => this.restoreNode(node), NODE_CHECK_MS).unref();
+  }
+
+  private restoreNode(node: NodeOption): void {
+    const { shoukaku } = this.kazagumo!;
+    if (!shoukaku.id || shoukaku.nodes.size > 0) return;
+    this.dropPlayers();
+    shoukaku.addNode(node);
+  }
+
+  /** Players of a lost Lavalink session stay silent forever: free them so /music play starts afresh. */
+  private dropPlayers(): void {
+    for (const player of this.kazagumo!.players.values()) void this.dropPlayer(player);
+  }
+
+  /** Kazagumo keeps the player when Lavalink refuses to destroy it. */
+  private async dropPlayer(player: KazagumoPlayer): Promise<void> {
+    await player.destroy().catch(() => undefined);
+    const players = this.kazagumo!.players;
+    if (players.get(player.guildId) === player) players.delete(player.guildId);
   }
 
   getPlayer(guildId: string): KazagumoPlayer | undefined {
@@ -82,15 +103,7 @@ export class MusicManager {
 
   setLoop(guildId: string, mode: LoopMode): void {
     this.loopMode.set(guildId, mode);
-    const player = this.getPlayer(guildId);
-    if (player && typeof (player as { setLoop?: (m: string) => void }).setLoop === "function") {
-      const map = { off: "none", track: "track", queue: "queue" } as const;
-      try {
-        (player as { setLoop: (m: string) => void }).setLoop(map[mode]);
-      } catch {
-        /* kazagumo version may differ */
-      }
-    }
+    this.getPlayer(guildId)?.setLoop(KAZAGUMO_LOOP[mode]);
   }
 
   getLoop(guildId: string): LoopMode {
@@ -116,10 +129,10 @@ export class MusicManager {
     return tracks.length;
   }
 
-  seek(guildId: string, positionMs: number): void {
+  async seek(guildId: string, positionMs: number): Promise<void> {
     const player = this.getPlayer(guildId);
     if (!player) throw new Error("Aucune lecture.");
-    player.seek(Math.max(0, positionMs));
+    await player.seek(Math.max(0, positionMs));
   }
 
   playerControls(guildId: string): ActionRowBuilder<ButtonBuilder>[] {
@@ -159,25 +172,42 @@ export class MusicManager {
     if (!this.kazagumo) throw new Error("Lavalink non initialisé (docker compose up).");
     assertSafePlayQuery(query);
     const guildId = voiceChannel.guild.id;
+    // Search first: nothing to undo when it fails, and the player cannot end in the meantime.
+    // The requester ends up in Lavalink's userData, which must be a JSON object.
+    const result = await this.kazagumo.search(query, { requester: { id: requesterId } });
+    const track = result.tracks[0];
+    if (!track) throw new Error("Aucune piste trouvée.");
+
     let player = this.getPlayer(guildId);
+    if (player && !voiceChannel.guild.members.me?.voice.channelId) {
+      // Someone disconnected the bot from voice: the player is still there but heard by nobody.
+      await this.dropPlayer(player);
+      player = undefined;
+    }
+    const isNew = !player;
     if (!player) {
       player = await this.kazagumo.createPlayer({
         guildId,
+        shardId: voiceChannel.guild.shardId,
         voiceId: voiceChannel.id,
         textId: textChannelId,
         volume: 80,
         deaf: true,
       });
+      player.setLoop(KAZAGUMO_LOOP[this.getLoop(guildId)]);
     } else if (player.voiceId !== voiceChannel.id) {
       await player.setVoiceChannel(voiceChannel.id);
     }
 
-    const result = await this.kazagumo.search(query, { requester: requesterId });
-    if (!result.tracks.length) throw new Error("Aucune piste trouvée.");
-
-    const track = result.tracks[0]!;
     player.queue.add(track);
-    if (!player.playing) await player.play();
+    if (!player.playing && !player.paused) {
+      try {
+        await player.play();
+      } catch (err) {
+        if (isNew) await this.dropPlayer(player);
+        throw err;
+      }
+    }
 
     await logService.log(client, guildId, "music", {
       title: "Lecture",

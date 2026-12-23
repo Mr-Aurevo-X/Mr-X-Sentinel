@@ -1,6 +1,7 @@
 import type { ChatInputCommandInteraction, TextChannel } from "discord.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType } from "discord.js";
 import {
+  assertSelfServiceRole,
   giveawayService,
   pollService,
   reactionRoleService,
@@ -61,6 +62,7 @@ export async function handleReactionRole(interaction: ChatInputCommandInteractio
     const emoji = interaction.options.getString("emoji", true);
     const role = interaction.options.getRole("role", true);
     if (channel.type !== ChannelType.GuildText) throw new Error("Salon texte requis.");
+    assertSelfServiceRole(interaction.guild!, role.id);
     const msg = await (channel as TextChannel).messages.fetch(messageId).catch(() => null);
     if (!msg) throw new Error("Message introuvable.");
     await msg.react(emoji).catch(() => undefined);
@@ -114,6 +116,8 @@ export async function handleVerify(interaction: ChatInputCommandInteraction): Pr
     const channel = interaction.options.getChannel("channel", true);
     const verified = interaction.options.getRole("verified", true);
     const unverified = interaction.options.getRole("unverified");
+    assertSelfServiceRole(interaction.guild!, verified.id);
+    if (unverified) assertSelfServiceRole(interaction.guild!, unverified.id);
     await updateGuildConfig(guildId, {
       verification: {
         enabled: true,

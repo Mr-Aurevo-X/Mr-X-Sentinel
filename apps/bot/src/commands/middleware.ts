@@ -115,7 +115,7 @@ export function withCommand(
         : denied
           ? errorEmbed("Accès refusé", msg)
           : errorEmbed("Erreur", msg);
-      await replyPayload(interaction, { embeds: [embed] }, ephemeral);
+      await replyPayload(interaction, { embeds: [embed] }, ephemeral).catch(() => undefined);
     }
   };
 }

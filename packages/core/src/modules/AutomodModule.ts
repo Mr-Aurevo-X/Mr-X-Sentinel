@@ -2,6 +2,7 @@ import type { Client, Message } from "discord.js";
 import { DEFAULT_AUTOMOD } from "@sentinel/shared";
 import { getGuildConfig, isWhitelisted, prisma } from "@sentinel/database";
 import { incrementWindow, REDIS_KEYS } from "../redis.js";
+import { runSafely } from "../runSafely.js";
 import { modLogService } from "../services/ModLogService.js";
 import { logService } from "../services/LogService.js";
 import { capsRatio, hasDiscordInvite, hasZalgo } from "./automod/automodText.js";
@@ -16,7 +17,7 @@ export class AutomodModule {
   register(): void {
     this.client.on("messageCreate", (msg) => {
       if (msg.author.bot || !msg.guild) return;
-      void this.handleMessage(msg);
+      runSafely("automod", () => this.handleMessage(msg));
     });
   }
 

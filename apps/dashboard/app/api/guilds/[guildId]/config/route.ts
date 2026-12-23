@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { assertCanManageGuild } from "@/lib/auth";
-import { updateGuildConfig, getGuildConfig } from "@sentinel/database";
-import { guildConfigSchema } from "@sentinel/shared";
+import { assertCanManageGuild, loadManagedGuild, ownerRequired } from "@/lib/auth";
+import { changesOwnerOnlySettings } from "@/lib/owner-only";
+import { updateGuildConfig, getGuildConfig, invalidateGuildConfigCache } from "@sentinel/database";
+import { guildConfigSchema, type GuildConfig } from "@sentinel/shared";
 import { getSharedRedis } from "@/lib/queues";
 
 export async function GET(
@@ -20,9 +21,11 @@ export async function PATCH(
   { params }: { params: Promise<{ guildId: string }> },
 ) {
   const { guildId } = await params;
-  const denied = await assertCanManageGuild(guildId);
-  if (denied) return denied;
+  const guild = await loadManagedGuild(guildId);
+  if (guild instanceof NextResponse) return guild;
   const body = (await req.json()) as Record<string, unknown>;
+  // Compare with what the bot last wrote (e.g. /security arm), not with a cached copy.
+  invalidateGuildConfigCache(guildId);
   const current = await getGuildConfig(guildId);
   const bodyFeatures =
     body.features && typeof body.features === "object" && !Array.isArray(body.features)
@@ -39,7 +42,11 @@ export async function PATCH(
       { status: 400 },
     );
   }
-  const config = await updateGuildConfig(guildId, parsed.data);
+  if (!guild.owner && changesOwnerOnlySettings(current, parsed.data)) return ownerRequired();
+  const patch = Object.fromEntries(
+    Object.entries(parsed.data).filter(([key]) => key in body),
+  ) as Partial<GuildConfig>;
+  const config = await updateGuildConfig(guildId, patch);
 
   try {
     await getSharedRedis().publish(`mrx:config:${guildId}`, Date.now().toString());

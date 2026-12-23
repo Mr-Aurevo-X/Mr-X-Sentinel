@@ -2,9 +2,11 @@ import type { Client, GuildMember } from "discord.js";
 import { DEFAULT_ANTI_RAID, REDIS_KEYS } from "@sentinel/shared";
 import { getGuildConfig, getGuildSetupComplete, prisma } from "@sentinel/database";
 import { incrementWindow } from "../redis.js";
+import { runSafely } from "../runSafely.js";
 import { lockdownService } from "../services/LockdownService.js";
 import { modLogService } from "../services/ModLogService.js";
 import { quarantineService } from "../services/QuarantineService.js";
+import { canGiveSelfServiceRole } from "../services/selfServiceRole.js";
 import { isSecurityArmed, shouldRunAntiRaid } from "./featureGates.js";
 
 export class AntiRaidModule {
@@ -12,7 +14,7 @@ export class AntiRaidModule {
 
   register(): void {
     this.client.on("guildMemberAdd", (member) => {
-      void this.handleJoin(member);
+      runSafely("anti-raid", () => this.handleJoin(member));
     });
   }
 
@@ -51,8 +53,10 @@ export class AntiRaidModule {
     }
 
     if (config.verification.enabled && config.verification.unverifiedRoleId) {
-      const role = member.guild.roles.cache.get(config.verification.unverifiedRoleId);
-      if (role) await member.roles.add(role).catch(() => undefined);
+      const roleId = config.verification.unverifiedRoleId;
+      if (canGiveSelfServiceRole(member.guild, roleId)) {
+        await member.roles.add(roleId).catch(() => undefined);
+      }
     }
 
     const setupComplete = await getGuildSetupComplete(member.guild.id);

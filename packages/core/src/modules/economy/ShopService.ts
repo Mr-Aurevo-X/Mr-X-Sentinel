@@ -3,6 +3,7 @@ import { prisma } from "@sentinel/database";
 import type { Client, GuildMember } from "discord.js";
 import { economyService } from "./EconomyService.js";
 import { logService } from "../../services/LogService.js";
+import { assertSelfServiceRole } from "../../services/selfServiceRole.js";
 
 export class ShopService {
   async list(guildId: string) {
@@ -24,6 +25,7 @@ export class ShopService {
       where: { id: itemId, guildId: member.guild.id },
     });
     if (!item) throw new Error("Article introuvable.");
+    if (item.roleId) assertSelfServiceRole(member.guild, item.roleId);
     const wallet = await economyService.getOrCreateWallet(member.guild.id, member.id);
     if (wallet.cash < item.price) throw new Error(`Pas assez d'argent. ${formatMoney(wallet.cash)} disponible.`);
     await prisma.userWallet.update({
