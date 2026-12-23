@@ -2,7 +2,7 @@
 
 ## Versions supportées
 
-**Maintenance : sans engagement.** L’auteur peut publier des corrections ponctuelles sur `main`, sans promesse ni délai. Utilisez la release v2.0.1 ou `main` : la v2.0.0 n’est pas corrigée. Le dépôt original ([Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche `main`) **reste public** pour que chacun récupère le code. Les évolutions se font sur les forks.
+**Maintenance : sans engagement.** L’auteur peut publier des corrections ponctuelles sur `main`, sans promesse ni délai. Utilisez `main` : la release v2.0.0 n’est pas corrigée. Le dépôt original ([Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche `main`) **reste public** pour que chacun récupère le code. Les évolutions se font sur les forks.
 
 Les forks et instances auto-hébergées sont sous la **seule** responsabilité de leur opérateur.
 

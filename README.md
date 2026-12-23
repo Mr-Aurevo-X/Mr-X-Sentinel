@@ -28,7 +28,7 @@ Pour un bot **allumé en permanence**, il te faut **ton** VPS (machine distante 
 
 ## Statut : corrections ponctuelles
 
-Le développement de **cette** version — dépôt [Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche `main`, release **[v2.0.1](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel/releases/tag/v2.0.1)** — est **terminé** : pas de nouvelle fonctionnalité prévue. Des corrections peuvent être publiées sur `main` après cette release. `v2.0.1` corrige `v2.0.0`, sans nouvelle fonctionnalité. `v1.0.0` est l’ancienne photographie (avant dashboard / ACK / arm).
+Le développement de **cette** version — dépôt [Mr-Aurevo-X/Mr-X-Sentinel](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel), branche **`main`** (version 2.0.1) — est **terminé** : pas de nouvelle fonctionnalité prévue. Des corrections peuvent encore être publiées sur `main`. Utilisez `main` : la release [v2.0.0](https://github.com/Mr-Aurevo-X/Mr-X-Sentinel/releases/tag/v2.0.0) n’a pas ces corrections. `v1.0.0` est l’ancienne photographie (avant dashboard / ACK / arm).
 
 Le dépôt **reste public et disponible** (pas archivé) : code, docs, release, licence. Chacun clone ou fork, crée **son** appli Discord, et fait tourner **son** bot. Il n’y a pas d’instance officielle à inviter.
 
