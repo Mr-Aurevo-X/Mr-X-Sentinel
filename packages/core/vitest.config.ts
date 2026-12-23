@@ -7,6 +7,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   test: {
     environment: "node",
+    include: ["src/**/*.test.ts"], // not their compiled copies in dist
     coverage: {
       provider: "v8",
       include: [

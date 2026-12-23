@@ -20,7 +20,7 @@
     "@sentinel/shared": "workspace:*",
     "discord.js": "^14.28.1",
     "dotenv": "^16.6.1",
-    "i18next": "^24.2.3",
+    "i18next": "^26.3.4",
     "kazagumo": "^3.4.3",
     "shoukaku": "^4.3.0"
   },
