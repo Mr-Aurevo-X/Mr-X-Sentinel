@@ -10,6 +10,14 @@ describe("config-schema", () => {
     expect(cfg.locale).toBe("fr");
   });
 
+  it("fills missing sections with their own defaults, not an empty object", () => {
+    const cfg = guildConfigSchema.parse({ antiNuke: {}, antiRaid: {}, automod: {}, verification: {} });
+    expect(cfg.economy.dailyMin).toBe(100);
+    expect(cfg.starboard.threshold).toBe(3);
+    expect(cfg.tickets.supportRoleIds).toEqual([]);
+    expect(cfg.channels.counterTemplate).toBe("Membres: {count}");
+  });
+
   it("rejects invalid economy bounds", () => {
     const base = defaultGuildConfig();
     const result = guildConfigSchema.safeParse({

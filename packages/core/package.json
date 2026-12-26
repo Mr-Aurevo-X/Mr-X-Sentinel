@@ -21,11 +21,11 @@
   "dependencies": {
     "@sentinel/database": "workspace:*",
     "@sentinel/shared": "workspace:*",
-    "bullmq": "^5.81.6",
+    "bullmq": "^6.9.2",
     "discord.js": "^14.28.1",
     "ioredis": "^5.11.1",
     "pino": "^9.14.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.12",

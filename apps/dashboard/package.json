@@ -13,14 +13,14 @@
   "dependencies": {
     "@sentinel/database": "workspace:*",
     "@sentinel/shared": "workspace:*",
-    "bullmq": "^5.81.6",
+    "bullmq": "^6.9.2",
     "ioredis": "^5.11.1",
     "next": "^15.5.31",
     "next-auth": "^4.24.15",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "3.10.1",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
